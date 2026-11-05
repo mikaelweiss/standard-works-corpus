@@ -5,15 +5,15 @@ defmodule Corpus.Application do
 
   @impl true
   def start(_type, _args) do
-    children = [
-      TwMerge.Cache,
-      {Phoenix.PubSub, name: Corpus.PubSub},
-      Corpus.Database,
-      {Cachex, [name: Corpus.Cache, hooks: Corpus.Cache.hooks()]},
-      {Corpus.RateLimit, clean_period: :timer.minutes(1)},
-      {Registry, keys: :duplicate, name: Corpus.RateLimit.Running},
-      CorpusWeb.Endpoint
-    ]
+    children =
+      [
+        TwMerge.Cache,
+        {Phoenix.PubSub, name: Corpus.PubSub},
+        Corpus.Database,
+        {Cachex, [name: Corpus.Cache, hooks: Corpus.Cache.hooks()]},
+        {Corpus.RateLimit, clean_period: :timer.minutes(1)},
+        {Registry, keys: :duplicate, name: Corpus.RateLimit.Running}
+      ] ++ CorpusWeb.Status.child_specs() ++ [CorpusWeb.Endpoint]
 
     Supervisor.start_link(children, strategy: :one_for_one, name: Corpus.Supervisor)
   end

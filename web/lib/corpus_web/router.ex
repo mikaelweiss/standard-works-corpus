@@ -1,6 +1,8 @@
 defmodule CorpusWeb.Router do
   use CorpusWeb, :router
 
+  forward "/_status", CorpusWeb.Status
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session

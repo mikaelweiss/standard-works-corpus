@@ -1,5 +1,7 @@
 import Config
 
+config :corpus, :status_token, System.get_env("STATUS_TOKEN")
+
 if System.get_env("PHX_SERVER") do
   config :corpus, CorpusWeb.Endpoint, server: true
 end
