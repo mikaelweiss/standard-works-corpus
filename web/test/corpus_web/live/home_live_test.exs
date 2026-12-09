@@ -65,10 +65,35 @@ defmodule CorpusWeb.HomeLiveTest do
 
       {examples, _} = :binary.match(html, ~s(id="examples"))
       {hero, _} = :binary.match(html, ~s(id="hero-verse"))
+      {connect, _} = :binary.match(html, ~s(id="connect-agent"))
       {study, _} = :binary.match(html, ~s(id="study"))
 
       assert examples < hero
-      assert hero < study
+      assert hero < connect
+      assert connect < study
+    end
+
+    test "connect your agent shows client buttons and the MCP server URL", %{conn: conn} do
+      {:ok, view, html} = live(conn, "/")
+
+      assert has_element?(view, "#connect-agent h2", "Connect your agent")
+
+      assert has_element?(
+               view,
+               ~s(#connect-agent-claude[href^="https://claude.ai/customize/connectors?"])
+             )
+
+      assert has_element?(
+               view,
+               ~s(#connect-agent-grok-bot[href^="https://cursor.com/grok-bot/link/v1/prompt?"])
+             )
+
+      assert has_element?(view, ~s(#connect-agent-grok[href="https://grok.com/connectors"]))
+      assert has_element?(view, ~s(#connect-agent-chatgpt[href="https://chatgpt.com/plugins"]))
+      assert has_element?(view, "#connect-agent-url", "/mcp")
+      assert has_element?(view, ~s(#connect-agent-copy[data-copy-link$="/mcp"]))
+      assert html =~ ~s(href="/favicon.svg")
+      assert html =~ ~s(src="/icon-192.png")
     end
 
     test "the hero verse opens with a word selected", %{conn: conn} do

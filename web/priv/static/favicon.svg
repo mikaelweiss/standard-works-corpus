@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E2026"/>
+      <stop offset="100%" stop-color="#111216"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#DDD6C7"/>
+    </linearGradient>
+    <linearGradient id="vermilion" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#E84A2D"/>
+      <stop offset="100%" stop-color="#C02E16"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-10%" width="135%" height="130%">
+      <feDropShadow dx="4" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="115" fill="url(#bg)"/>
+  <g filter="url(#shadow)">
+    <path d="M 164 294 L 348 186 L 348 396 C 348 408 336 413 326 406 L 256 352 L 186 406 C 176 413 164 408 164 396 Z" fill="url(#vermilion)"/>
+    <path d="M 164 114 C 164 102 174 94 186 94 L 326 94 C 338 94 348 102 348 114 L 348 186 L 164 294 Z" fill="url(#ivory)"/>
+    <path d="M 164 294 L 348 186" stroke="#111216" stroke-opacity="0.22" stroke-width="3"/>
+  </g>
+</svg>

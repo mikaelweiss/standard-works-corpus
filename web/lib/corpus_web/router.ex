@@ -19,6 +19,11 @@ defmodule CorpusWeb.Router do
   scope "/", CorpusWeb, host: "api." do
     pipe_through :api
 
+    post "/mcp", McpController, :post
+    options "/mcp", McpController, :preflight
+    get "/mcp", McpController, :method_not_allowed
+    delete "/mcp", McpController, :method_not_allowed
+
     get "/", GuideController, :index
     get "/:version", GuideController, :show
     get "/:version/sql", SqlController, :run

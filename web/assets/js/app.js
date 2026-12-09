@@ -33,3 +33,21 @@ window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
 liveSocket.connect()
 window.liveSocket = liveSocket
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-copy-link]")
+  if (!button) return
+
+  const text = button.getAttribute("data-copy-link")
+  if (!text || !navigator.clipboard) return
+
+  navigator.clipboard.writeText(text).then(() => {
+    const original = button.dataset.originalLabel || button.textContent.trim()
+    button.dataset.originalLabel = original
+    button.textContent = button.getAttribute("data-copied-label") || "Copied"
+    clearTimeout(button._copyTimer)
+    button._copyTimer = setTimeout(() => {
+      button.textContent = original
+    }, 1800)
+  })
+})

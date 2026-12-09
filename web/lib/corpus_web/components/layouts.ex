@@ -17,8 +17,18 @@ defmodule CorpusWeb.Layouts do
     ~H"""
     <header class="border-b">
       <nav class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4">
-        <.link navigate={~p"/"} class="font-serif text-lg font-semibold">
-          Standard Works Corpus
+        <.link
+          navigate={~p"/"}
+          class="inline-flex items-center gap-2.5 font-serif text-lg font-semibold"
+        >
+          <img
+            src={~p"/icon-192.png"}
+            alt=""
+            width="28"
+            height="28"
+            class="size-7 shrink-0 rounded-[6px] shadow-xs"
+          />
+          <span>Standard Works Corpus</span>
         </.link>
         <div class="flex flex-wrap items-center gap-1">
           <.link navigate={~p"/read"} class={button_variant(%{variant: "ghost"})}>Read</.link>

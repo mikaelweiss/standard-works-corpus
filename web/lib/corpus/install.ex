@@ -78,7 +78,14 @@ defmodule Corpus.Install do
 
     case result do
       :ok ->
-        File.rename!(building, Path.join(dir, version <> ".db"))
+        target = Path.join(dir, version <> ".db")
+        File.rename!(building, target)
+
+        if version == "v1" do
+          Corpus.Search.build(target, Corpus.Search.index_path(target))
+        end
+
+        :ok
 
       error ->
         File.rm!(building)

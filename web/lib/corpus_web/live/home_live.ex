@@ -3,6 +3,7 @@ defmodule CorpusWeb.HomeLive do
 
   import SaladUI.Card
   import SaladUI.Helpers, only: [button_variant: 1]
+  import CorpusWeb.AgentComponents, only: [connect_agent: 1]
   import CorpusWeb.Scripture, only: [verse_card: 1, reader_path: 1]
 
   alias Corpus.{Highlights, Scripture}
@@ -113,6 +114,8 @@ defmodule CorpusWeb.HomeLive do
           </p>
         </div>
       </section>
+
+      <.connect_agent />
 
       <section :if={@findings != []} id="study" class="border-t bg-muted/40">
         <div class="mx-auto max-w-5xl px-6 py-20">

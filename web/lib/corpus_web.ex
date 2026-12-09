@@ -1,7 +1,8 @@
 defmodule CorpusWeb do
   @moduledoc false
 
-  def static_paths, do: ~w(assets)
+  def static_paths,
+    do: ~w(assets favicon.ico favicon.svg apple-touch-icon.png icon-192.png icon-512.png)
 
   @doc "A URL on the API's host, which is the site's host under `api.`."
   def api_url(path \\ "") do

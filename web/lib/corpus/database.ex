@@ -61,25 +61,78 @@ defmodule Corpus.Database do
           path = Path.join(current_dir(), version <> ".db"),
           File.exists?(path),
           into: %{} do
+        search_path = ensure_search_index(version, path)
+
         {version,
-         %{pool: :"corpus_#{version}", path: path, release: release(), tables: tables(path)}}
+         %{
+           pool: :"corpus_#{version}",
+           search_pool: search_path && :"corpus_#{version}_search",
+           search_path: search_path,
+           path: path,
+           release: release(),
+           tables: tables(path)
+         }}
       end
 
     :persistent_term.put(@key, installed)
 
     installed
-    |> Enum.map(fn {version, %{pool: pool, path: path}} ->
-      Supervisor.child_spec(
-        {Exqlite,
-         name: pool,
-         database: path,
-         mode: :readonly,
-         pool_size: System.schedulers_online() * 2,
-         authorizer: @denied},
-        id: version
-      )
+    |> Enum.flat_map(fn {version,
+                         %{
+                           pool: pool,
+                           path: path,
+                           search_pool: search_pool,
+                           search_path: search_path
+                         }} ->
+      main =
+        Supervisor.child_spec(
+          {Exqlite,
+           name: pool,
+           database: path,
+           mode: :readonly,
+           pool_size: System.schedulers_online() * 2,
+           authorizer: @denied},
+          id: version
+        )
+
+      if search_pool && search_path do
+        search =
+          Supervisor.child_spec(
+            {Exqlite,
+             name: search_pool,
+             database: search_path,
+             mode: :readonly,
+             pool_size: System.schedulers_online() * 2},
+            id: "#{version}_search"
+          )
+
+        [main, search]
+      else
+        [main]
+      end
     end)
     |> Supervisor.init(strategy: :one_for_one)
+  end
+
+  defp ensure_search_index("v1", path) do
+    search_path = Corpus.Search.index_path(path)
+
+    if File.exists?(search_path) do
+      search_path
+    else
+      case build_search_index_safely(path, search_path) do
+        :ok -> search_path
+        :error -> nil
+      end
+    end
+  end
+
+  defp ensure_search_index(_version, _path), do: nil
+
+  defp build_search_index_safely(path, search_path) do
+    Corpus.Search.build(path, search_path)
+  rescue
+    _ -> :error
   end
 
   @doc """
