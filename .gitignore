@@ -3,6 +3,7 @@ dist/
 __pycache__/
 jobs/
 ios/**/xcuserdata/
+ios/**/xcshareddata/
 ios/.build/
 android/.gradle/
 android/local.properties
