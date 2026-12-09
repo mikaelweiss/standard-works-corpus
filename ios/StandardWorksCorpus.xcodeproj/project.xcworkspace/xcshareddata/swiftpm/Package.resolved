@@ -1,0 +1,15 @@
+{
+  "originHash" : "7e410b9a24d2d1c0a870ad00a832a9459e122d9c3081408b4e0fa6ec1d114499",
+  "pins" : [
+    {
+      "identity" : "open-chat-ui",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mikaelweiss/open-chat-ui.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "25e202e0530d486f80bcd6f12427fcbf159ed6de"
+      }
+    }
+  ],
+  "version" : 3
+}

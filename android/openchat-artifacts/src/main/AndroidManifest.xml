@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Shares generated files with other apps (Share, Open with) through content:// links.
+             Only files this module writes under the cache directory are served, read-only. -->
+        <provider
+            android:name="dev.openchatui.artifacts.ArtifactFileProvider"
+            android:authorities="${applicationId}.openchat.artifacts"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

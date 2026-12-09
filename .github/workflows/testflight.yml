@@ -1,0 +1,34 @@
+name: TestFlight
+run-name: TestFlight ${{ inputs.platform }} ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [ios, macos]
+      version:
+        description: App Store version to create when none is open
+        default: ""
+
+concurrency:
+  group: testflight-${{ inputs.platform }}
+
+jobs:
+  testflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+      ASC_IOS_WORKFLOW_ID: ${{ vars.ASC_IOS_WORKFLOW_ID }}
+      ASC_MACOS_WORKFLOW_ID: ${{ vars.ASC_MACOS_WORKFLOW_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+      ASC_TELEMETRY_DISABLED: "1"
+      PLATFORM: ${{ inputs.platform }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/asc
+      - run: appstore/testflight.sh "$PLATFORM" "$VERSION"

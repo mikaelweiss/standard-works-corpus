@@ -1,0 +1,11 @@
+name: Install asc
+description: Installs the App Store Connect CLI
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        curl -fsSL -o asc https://github.com/rorkai/App-Store-Connect-CLI/releases/download/6.6.1/asc_6.6.1_linux_amd64
+        echo "b8e9a39362151551f0c9c5def7c6ee8676048afb19f423c9a4bf08d4880bfc21  asc" | sha256sum -c
+        sudo install asc /usr/local/bin/asc
+        rm asc

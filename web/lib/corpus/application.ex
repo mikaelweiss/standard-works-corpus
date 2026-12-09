@@ -12,8 +12,11 @@ defmodule Corpus.Application do
         Corpus.Database,
         {Cachex, [name: Corpus.Cache, hooks: Corpus.Cache.hooks()]},
         {Corpus.RateLimit, clean_period: :timer.minutes(1)},
-        {Registry, keys: :duplicate, name: Corpus.RateLimit.Running}
-      ] ++ CorpusWeb.Status.child_specs() ++ [CorpusWeb.Endpoint]
+        {Registry, keys: :duplicate, name: Corpus.RateLimit.Running},
+        Corpus.AppProxy.Store
+      ] ++
+        Corpus.AppProxy.RateLimit.child_specs() ++
+        CorpusWeb.Status.child_specs() ++ [CorpusWeb.Endpoint]
 
     Supervisor.start_link(children, strategy: :one_for_one, name: Corpus.Supervisor)
   end

@@ -2,3 +2,10 @@ scripture.db
 dist/
 __pycache__/
 jobs/
+ios/**/xcuserdata/
+ios/.build/
+android/.gradle/
+android/local.properties
+android/keystore.properties
+android/*.jks
+android/**/build/

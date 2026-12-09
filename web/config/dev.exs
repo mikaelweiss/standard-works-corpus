@@ -27,3 +27,7 @@ config :phoenix_live_view,
   debug_heex_annotations: true,
   debug_attributes: true,
   enable_expensive_runtime_checks: true
+
+config :corpus, :app_proxy,
+  allow_dev_attest: true,
+  allow_sandbox_attest: true

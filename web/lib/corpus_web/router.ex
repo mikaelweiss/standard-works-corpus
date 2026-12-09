@@ -24,6 +24,17 @@ defmodule CorpusWeb.Router do
     get "/mcp", McpController, :method_not_allowed
     delete "/mcp", McpController, :method_not_allowed
 
+    get "/v1/app/config", AppController, :config
+    post "/v1/app/attest/challenge", AppController, :challenge
+    post "/v1/app/attest/register", AppController, :register
+    post "/v1/app/attest/token", AppController, :token
+    post "/v1/app/android/register", AppController, :android_register
+    post "/v1/app/android/token", AppController, :android_token
+    get "/v1/app/usage", AppController, :usage
+    post "/v1/chat/completions", ChatProxyController, :completions
+    options "/v1/app/*path", AppController, :preflight
+    options "/v1/chat/completions", AppController, :preflight
+
     get "/", GuideController, :index
     get "/:version", GuideController, :show
     get "/:version/sql", SqlController, :run

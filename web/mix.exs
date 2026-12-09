@@ -49,7 +49,8 @@ defmodule Corpus.MixProject do
       {:exqlite, "~> 0.42.0"},
       {:req, "~> 0.7.5"},
       {:cachex, "~> 4.1"},
-      {:hammer, "~> 7.4"}
+      {:hammer, "~> 7.4"},
+      {:cbor, "~> 1.0"}
     ]
   end
 
