@@ -17,6 +17,7 @@ defmodule CorpusWeb.Endpoint do
     from: :corpus,
     gzip: not code_reloading?,
     only: CorpusWeb.static_paths(),
+    only_matching: ~w(favicon apple-touch-icon icon-),
     raise_on_missing_only: code_reloading?
 
   if code_reloading? do
