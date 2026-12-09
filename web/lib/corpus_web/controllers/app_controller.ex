@@ -2,6 +2,7 @@ defmodule CorpusWeb.AppController do
   @moduledoc false
 
   use CorpusWeb, :controller
+  require Logger
 
   alias Corpus.AppProxy.{Attest, Config, Store}
   alias CorpusWeb.CacheControl
@@ -50,6 +51,7 @@ defmodule CorpusWeb.AppController do
         conn |> put_status(status) |> json(%{error: message})
 
       {:error, reason} ->
+        Logger.warning("App Attest register failed: #{inspect(reason)}")
         conn |> put_status(:unauthorized) |> json(%{error: format_auth_error(reason)})
     end
   end
@@ -71,6 +73,7 @@ defmodule CorpusWeb.AppController do
         conn |> put_status(status) |> json(%{error: message})
 
       {:error, reason} ->
+        Logger.warning("App Attest register failed: #{inspect(reason)}")
         conn |> put_status(:unauthorized) |> json(%{error: format_auth_error(reason)})
     end
   end
@@ -95,6 +98,7 @@ defmodule CorpusWeb.AppController do
         conn |> put_status(status) |> json(%{error: message})
 
       {:error, reason} ->
+        Logger.warning("App Attest register failed: #{inspect(reason)}")
         conn |> put_status(:unauthorized) |> json(%{error: format_auth_error(reason)})
 
       _ ->
@@ -122,6 +126,7 @@ defmodule CorpusWeb.AppController do
         conn |> put_status(status) |> json(%{error: message})
 
       {:error, reason} ->
+        Logger.warning("App Attest register failed: #{inspect(reason)}")
         conn |> put_status(:unauthorized) |> json(%{error: format_auth_error(reason)})
 
       _ ->

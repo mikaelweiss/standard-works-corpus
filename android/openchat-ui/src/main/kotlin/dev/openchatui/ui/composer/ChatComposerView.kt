@@ -271,7 +271,7 @@ internal fun ChatComposerView(
                 .glassSurface(RoundedCornerShape(theme.composerRadius))
                 .animateContentSize(spring(stiffness = 900f)),
         ) {
-            if (!isExpanded) {
+            if (!isExpanded && showsSecondaryRow) {
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (composerOptions.plusMenu) ComposerPlusMenu(canUseProjects, ::handle)
                     Text(

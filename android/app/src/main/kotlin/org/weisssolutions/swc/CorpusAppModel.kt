@@ -32,16 +32,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-class CorpusAppModel(private val appContext: Context) {
+class CorpusAppModel(
+    private val appContext: Context,
+    private val apiBaseUrl: String = AppConfig.API_BASE_URL,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    val auth = AndroidDeviceAuth(appContext)
-    val gateState = AppGateState()
+    val auth = AndroidDeviceAuth(appContext, baseUrl = apiBaseUrl)
+    val gateState = AppGateState(baseUrl = apiBaseUrl)
 
     var isSettingsOpen by mutableStateOf(false)
 
     private var store: ConversationStore = InMemoryConversationStore()
     private var mcpConnected = false
+    private var isConnectingMcp = false
 
     private val proxyHttpClient = ProxyHttpClient(
         onUpgradeRequired = { message, url ->
@@ -60,7 +64,7 @@ class CorpusAppModel(private val appContext: Context) {
     var workspace by mutableStateOf(configuration.makeWorkspace(scope))
         private set
 
-    fun start() {
+    fun start(debugPrompt: String? = null, openSettings: Boolean = false) {
         scope.launch {
             store = runCatching {
                 SqliteConversationStore.open(appContext, "standard_works_corpus.db")
@@ -68,7 +72,15 @@ class CorpusAppModel(private val appContext: Context) {
             rebuildWorkspace(null)
             launch { gateState.refreshConfig() }
             launch { gateState.refreshUsage(auth) }
-            launch { connectMcp() }
+            connectMcp()
+            if (BuildConfig.DEBUG && !debugPrompt.isNullOrBlank()) {
+                workspace.activeSession.value?.perform(
+                    dev.openchatui.core.ChatSessionCommand.SendMessage(debugPrompt, emptyList()),
+                )
+            }
+            if (BuildConfig.DEBUG && openSettings) {
+                isSettingsOpen = true
+            }
         }
     }
 
@@ -84,25 +96,32 @@ class CorpusAppModel(private val appContext: Context) {
     }
 
     private suspend fun connectMcp() {
-        if (mcpConnected) return
-        val policies = AppConfig.corpusToolNames.associate { name ->
-            McpConnectorCapability.namespacedName(AppConfig.MCP_SERVER_ID, name) to ApprovalPolicy.AlwaysAllow
-        }
-        val client = McpClient(
-            serverUrl = AppConfig.MCP_URL,
-            auth = ChatAuth.None,
-            clientName = "StandardWorksCorpus",
-            clientVersion = BuildConfig.VERSION_NAME,
-        )
-        runCatching {
-            val capability = McpConnectorCapability.connect(
-                serverId = AppConfig.MCP_SERVER_ID,
-                displayName = AppConfig.MCP_DISPLAY_NAME,
-                client = client,
-                policies = policies,
+        if (mcpConnected || isConnectingMcp) return
+        isConnectingMcp = true
+        try {
+            val policies = AppConfig.corpusToolNames.associate { name ->
+                McpConnectorCapability.namespacedName(AppConfig.MCP_SERVER_ID, name) to ApprovalPolicy.AlwaysAllow
+            }
+            val client = McpClient(
+                serverUrl = "$apiBaseUrl/mcp",
+                auth = ChatAuth.None,
+                clientName = "StandardWorksCorpus",
+                clientVersion = BuildConfig.VERSION_NAME,
             )
-            mcpConnected = true
-            rebuildWorkspace(capability)
+            runCatching {
+                val capability = McpConnectorCapability.connect(
+                    serverId = AppConfig.MCP_SERVER_ID,
+                    displayName = AppConfig.MCP_DISPLAY_NAME,
+                    client = client,
+                    policies = policies,
+                )
+                mcpConnected = true
+                if (workspace.activeSession.value?.conversation?.value?.isEmpty != false) {
+                    rebuildWorkspace(capability)
+                }
+            }
+        } finally {
+            isConnectingMcp = false
         }
     }
 
@@ -132,7 +151,7 @@ class CorpusAppModel(private val appContext: Context) {
         }
 
         val endpoint = ChatEndpoint.proxy(
-            baseUrl = AppConfig.CHAT_BASE_URL,
+            baseUrl = "$apiBaseUrl/v1",
             wireFormat = WireFormat.ChatCompletions,
             auth = ChatAuth.BearerToken { auth.validBearerToken() },
             model = AppConfig.MODEL_ID,
@@ -147,6 +166,7 @@ class CorpusAppModel(private val appContext: Context) {
             registry = registry,
             store = store,
             models = listOf(ModelDescriptor(id = AppConfig.MODEL_ID, displayName = "GLM 5.3 Flash", supportsReasoning = true)),
+            connectors = listOfNotNull(mcpCapability?.connectorDescriptor),
             composerOptions = ComposerOptions.Minimal,
             messageActions = MessageActionOptions(copy = true, readAloud = false, regenerate = true, feedback = false),
             onOpenSettings = { isSettingsOpen = true },

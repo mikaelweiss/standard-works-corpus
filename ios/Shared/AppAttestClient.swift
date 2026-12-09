@@ -119,11 +119,12 @@ actor AppAttestClient {
 
     private func authenticateDevDevice() async throws -> TokenResponse {
         let devID: String
-        if let saved = readKeychain(account: devIDAccount) {
+        if let saved = readKeychain(account: devIDAccount) ?? UserDefaults.standard.string(forKey: devIDAccount) {
             devID = saved
         } else {
             devID = UUID().uuidString.lowercased()
             writeKeychain(value: devID, account: devIDAccount)
+            UserDefaults.standard.set(devID, forKey: devIDAccount)
         }
 
         let challenge = try await requestChallenge()

@@ -21,6 +21,7 @@ defmodule Corpus.AppProxy.Policy do
     show_places
     show_widget
     create_artifact
+    create_file
   )
 
   @allowed_tool_names MapSet.new(

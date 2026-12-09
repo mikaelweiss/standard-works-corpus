@@ -93,6 +93,7 @@
         "CODE_SIGN_ENTITLEMENTS": "iOS/StandardWorksCorpus.entitlements",
         "CURRENT_PROJECT_VERSION": "1",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "Support/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Standard Works Corpus",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
@@ -156,6 +157,7 @@
         "COMBINE_HIDPI_IMAGES": "YES",
         "CURRENT_PROJECT_VERSION": "1",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "Support/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Standard Works Corpus",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.reference",
         "MACOSX_DEPLOYMENT_TARGET": "26.0",
@@ -173,6 +175,7 @@
     "CODE_SIGN_STYLE": "Automatic",
     "DEVELOPMENT_TEAM": "976SMHMA6R",
     "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG",
     "SWIFT_VERSION": "6.0",
   },
 }

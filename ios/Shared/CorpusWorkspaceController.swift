@@ -22,6 +22,7 @@ final class CorpusWorkspaceController {
     private let store: any ConversationStore
     private let proxyHTTPClient: ProxyHTTPClient
     private var mcpConnected = false
+    private var isConnectingMCP = false
 
     init(
         attestClient: AppAttestClient = AppAttestClient(),
@@ -66,10 +67,22 @@ final class CorpusWorkspaceController {
         async let mcpTask: Void = connectMCP()
         async let usageTask: Void = gateState.refreshUsage(attestClient: attestClient)
         _ = await (configTask, mcpTask, usageTask)
+
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        if let prompt = env["SWC_DEBUG_PROMPT"], !prompt.isEmpty {
+            await workspace.activeSession?.perform(.sendMessage(text: prompt, attachments: []))
+        }
+        if env["SWC_DEBUG_OPEN_SETTINGS"] == "1" {
+            isSettingsPresented = true
+        }
+        #endif
     }
 
     func connectMCP() async {
-        guard !mcpConnected else { return }
+        guard !mcpConnected, !isConnectingMCP else { return }
+        isConnectingMCP = true
+        defer { isConnectingMCP = false }
 
         let policies = Dictionary(
             uniqueKeysWithValues: AppConfig.corpusToolNames.map { name in
@@ -102,10 +115,12 @@ final class CorpusWorkspaceController {
                 }
             )
             configuration = updatedConfig
-            workspace = updatedConfig.makeWorkspace()
-            await workspace.load()
-            if workspace.activeSession == nil {
-                await workspace.perform(.newSession())
+            if workspace.activeSession?.conversation.isEmpty ?? true {
+                workspace = updatedConfig.makeWorkspace()
+                await workspace.load()
+                if workspace.activeSession == nil {
+                    await workspace.perform(.newSession())
+                }
             }
         } catch {
             // Keep chatting available; retry on next foreground activation.
@@ -161,6 +176,7 @@ final class CorpusWorkspaceController {
             registry: registry,
             store: store,
             models: [ModelDescriptor(id: AppConfig.modelID, displayName: "GLM 5.3 Flash", supportsReasoning: true)],
+            connectors: mcpCapability.map { [$0.connectorDescriptor] } ?? [],
             composerOptions: .minimal,
             messageActions: [.copy, .regenerate],
             onOpenSettings: onOpenSettings

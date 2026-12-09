@@ -40,8 +40,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        model = CorpusAppModel(applicationContext)
-        model.start()
+        val apiBaseUrl = if (BuildConfig.DEBUG) {
+            intent?.getStringExtra("api_base_url")?.takeIf { it.isNotBlank() } ?: AppConfig.API_BASE_URL
+        } else {
+            AppConfig.API_BASE_URL
+        }
+        val debugPrompt = if (BuildConfig.DEBUG) intent?.getStringExtra("debug_prompt") else null
+        val openSettings = if (BuildConfig.DEBUG) intent?.getBooleanExtra("debug_open_settings", false) == true else false
+        model = CorpusAppModel(applicationContext, apiBaseUrl = apiBaseUrl)
+        model.start(debugPrompt = debugPrompt, openSettings = openSettings)
 
         setContent {
             val isDark = model.configuration.resolvedTheme(isSystemInDarkTheme()).prefersDarkAppearance
