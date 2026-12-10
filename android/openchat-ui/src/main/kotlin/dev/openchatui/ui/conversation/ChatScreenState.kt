@@ -32,6 +32,7 @@ internal sealed interface ChatSheet {
     data object Outline : ChatSheet
     data object Activity : ChatSheet
     data object LiveVoice : ChatSheet
+    data object Share : ChatSheet
     class Capability(val title: String, val content: @Composable () -> Unit) : ChatSheet
 }
 

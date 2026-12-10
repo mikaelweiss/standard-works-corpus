@@ -126,16 +126,22 @@ internal object FinishReasonSerializer : KSerializer<FinishReason> {
 @Serializable
 public enum class ReasoningEffort(public val rawValue: String) {
     @SerialName("none") None("none"),
+    @SerialName("minimal") Minimal("minimal"),
     @SerialName("low") Low("low"),
     @SerialName("medium") Medium("medium"),
-    @SerialName("high") High("high");
+    @SerialName("high") High("high"),
+    @SerialName("xhigh") XHigh("xhigh"),
+    @SerialName("max") Max("max");
 
     public val displayName: String
         get() = when (this) {
             None -> "Off"
+            Minimal -> "Minimal"
             Low -> "Low"
             Medium -> "Medium"
             High -> "High"
+            XHigh -> "Extra"
+            Max -> "Max"
         }
 }
 
@@ -150,7 +156,26 @@ public data class ModelDescriptor(
     val supportsFiles: Boolean = false,
     val contextWindow: Int? = null,
     val defaultReasoningEffort: ReasoningEffort? = null,
-)
+    /** Listed first in the model picker. Other models sit under "More models". */
+    val isFeatured: Boolean = true,
+    /** A short note under the name, such as when the model is going away. */
+    val notice: String? = null,
+    /** The effort levels this model accepts, lowest first. */
+    val reasoningEfforts: List<ReasoningEffort> = listOf(ReasoningEffort.Low, ReasoningEffort.Medium, ReasoningEffort.High),
+    /** Short cautions shown beside a level in the picker, such as "4× or more usage" for Max. */
+    val effortWarnings: Map<ReasoningEffort, String> = emptyMap(),
+) {
+    /**
+     * The effort a new chat starts at: the model's default, else Medium, else its lowest level.
+     * `null` for models that don't reason.
+     */
+    public val startingEffort: ReasoningEffort?
+        get() {
+            if (!supportsReasoning) return null
+            defaultReasoningEffort?.let { return it }
+            return if (ReasoningEffort.Medium in reasoningEfforts) ReasoningEffort.Medium else reasoningEfforts.firstOrNull()
+        }
+}
 
 @Serializable
 public data class ChatSkill(

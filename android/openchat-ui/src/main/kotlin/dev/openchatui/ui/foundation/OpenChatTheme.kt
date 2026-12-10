@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.openchatui.core.SyntaxTokenKind
+import dev.openchatui.models.ChatColorTokens
 import dev.openchatui.models.ChatTheme
 import dev.openchatui.models.ChatTypographyTokens
 import dev.openchatui.models.OpenChatBrandConfig
@@ -42,6 +43,7 @@ public val ChatTheme.onAccentColor: Color get() = colors.onAccent.color
 public val ChatTheme.separatorColor: Color get() = colors.separator.color
 public val ChatTheme.codeBackgroundColor: Color get() = colors.codeBackground.color
 public val ChatTheme.destructiveColor: Color get() = colors.destructive.color
+public val ChatTheme.warningColor: Color get() = (colors.warning ?: ChatColorTokens.DEFAULT_WARNING).color
 public val ChatTheme.successColor: Color get() = colors.success.color
 
 /** 1dp card border: primary text at 8% opacity. */

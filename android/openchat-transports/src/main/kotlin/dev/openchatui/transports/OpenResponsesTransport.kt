@@ -193,7 +193,7 @@ public class OpenResponsesTransport(
             return items.mapNotNull { item ->
                 when (item) {
                     is MessageItem -> messageItem(item)
-                    is ReasoningItem -> item.encryptedContent?.let { encrypted ->
+                    is ReasoningItem -> item.providerItem ?: item.encryptedContent?.let { encrypted ->
                         buildJsonObject {
                             put("type", "reasoning")
                             put("id", item.id)
@@ -425,6 +425,7 @@ public class OpenResponsesEventParser(
                         summary = summary,
                         content = content,
                         encryptedContent = item["encrypted_content"]?.stringValue,
+                        providerItem = item,
                         status = ItemStatus.Completed,
                         completedAt = Instant.now(),
                     ),

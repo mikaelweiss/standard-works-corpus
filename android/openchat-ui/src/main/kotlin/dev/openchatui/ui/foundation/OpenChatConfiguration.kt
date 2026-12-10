@@ -144,6 +144,8 @@ public class OpenChatConfiguration(
     cardStateStore: CardStateStoring? = null,
     /** Shows the Settings button in the sidebar when set. */
     public val onOpenSettings: (() -> Unit)? = null,
+    /** Publishes chats and artifacts as links. `null` shares the content itself through the system share sheet. */
+    public val sharing: OpenChatSharingProvider? = null,
     /** Registers a remote MCP server. `null` disables "Add custom connector" with an explanation. */
     public val onAddCustomConnector: (suspend (name: String, url: String) -> ConnectorDescriptor)? = null,
 ) {
@@ -187,7 +189,7 @@ public class OpenChatConfiguration(
      */
     public fun makeSession(scope: CoroutineScope, conversation: ChatConversation = ChatConversation()): ChatSession {
         val modelId = conversation.modelId ?: defaultModelId
-        val effort = conversation.reasoningEffort ?: model(modelId)?.defaultReasoningEffort
+        val effort = conversation.reasoningEffort ?: model(modelId)?.startingEffort
         val sessionConfiguration = ChatSessionConfiguration(
             model = modelId,
             baseInstructions = baseInstructions,

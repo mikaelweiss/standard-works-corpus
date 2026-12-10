@@ -56,7 +56,7 @@ import dev.openchatui.ui.foundation.shareItem
 
 /** Floating chrome at the top of the chat, over a soft canvas fade so the thread recedes beneath it. */
 @Composable
-internal fun ChatTopBar(session: ChatSession, screen: ChatScreenState, shell: ChatShellChrome?) {
+internal fun ChatTopBar(session: ChatSession, screen: ChatScreenState, shell: ChatShellChrome?, sharesLinks: Boolean) {
     val theme = LocalChatTheme.current
     val conversation by session.conversation.collectAsState()
     val isIncognito = conversation.isIncognito
@@ -85,7 +85,7 @@ internal fun ChatTopBar(session: ChatSession, screen: ChatScreenState, shell: Ch
                 conversation.isEmpty -> if (shell != null && shell.options.incognito) {
                     FloatingCircleButton("Start an Incognito chat", { shell.workspace.send(ChatWorkspaceCommand.EnterIncognito) }) { GhostGlyph() }
                 }
-                else -> SessionCapsule(session, screen, shell)
+                else -> SessionCapsule(session, screen, shell, sharesLinks)
             }
         }
         if (isIncognito) {
@@ -96,7 +96,7 @@ internal fun ChatTopBar(session: ChatSession, screen: ChatScreenState, shell: Ch
 
 /** Activity or New chat, plus the session menu, in one floating capsule. */
 @Composable
-private fun SessionCapsule(session: ChatSession, screen: ChatScreenState, shell: ChatShellChrome?) {
+private fun SessionCapsule(session: ChatSession, screen: ChatScreenState, shell: ChatShellChrome?, sharesLinks: Boolean) {
     val theme = LocalChatTheme.current
     val brand = LocalChatBrand.current
     val context = LocalContext.current
@@ -129,7 +129,11 @@ private fun SessionCapsule(session: ChatSession, screen: ChatScreenState, shell:
                 MenuItem("Conversation outline", OpenChatIcons.Outline, close { screen.activeSheet = ChatSheet.Outline })
                 if (hasActivity) MenuItem("Activity", OpenChatIcons.Activity, close { screen.activeSheet = ChatSheet.Activity })
                 MenuItem("Share", OpenChatIcons.Share, close {
-                    shareItem(context, CapabilityShareItem.Text(SessionTranscript.text(conversation, brand.assistantName)))
+                    if (sharesLinks) {
+                        screen.activeSheet = ChatSheet.Share
+                    } else {
+                        shareItem(context, CapabilityShareItem.Text(SessionTranscript.text(conversation, brand.assistantName)))
+                    }
                 })
                 if (shell != null && saved != null) {
                     MenuItem("Rename", OpenChatIcons.Rename, close {

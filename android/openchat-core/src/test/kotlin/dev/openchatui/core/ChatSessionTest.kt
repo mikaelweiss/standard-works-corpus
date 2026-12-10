@@ -383,6 +383,21 @@ class ChatSessionTest {
     }
 
     @Test
+    fun `keeps the provider's reasoning item`() = runTest {
+        val item = kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"rs_1","type":"reasoning","signature":"sig"}""")
+        val first = events(
+            ChatStreamEvent.ResponseStarted(null, "m"),
+            ChatStreamEvent.ReasoningTextDelta("rs_1", "Thinking."),
+            ChatStreamEvent.ReasoningCompleted(ReasoningItem(id = "rs_1", content = "Thinking.", providerItem = item)),
+            ChatStreamEvent.TextDelta("msg_1", "Done."),
+            ChatStreamEvent.Completed(null, FinishReason.Stop),
+        )
+        val (session, _) = makeSession(listOf(first))
+        session.perform(ChatSessionCommand.SendMessage("Hi"))
+        assertEquals(item, session.current.items.mapNotNull { it.reasoning }.first().providerItem)
+    }
+
+    @Test
     fun `reasoning with nothing to show never appears in visible items`() = runTest {
         val first = events(
             ChatStreamEvent.ResponseStarted(null, "m"),

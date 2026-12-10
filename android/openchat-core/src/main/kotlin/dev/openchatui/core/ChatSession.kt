@@ -643,6 +643,7 @@ public class ChatSession(
                         summary = final.summary.ifEmpty { reasoning.summary },
                         content = final.content.ifEmpty { reasoning.content },
                         encryptedContent = final.encryptedContent ?: reasoning.encryptedContent,
+                        providerItem = final.providerItem ?: reasoning.providerItem,
                         status = ItemStatus.Completed,
                         completedAt = reasoning.completedAt ?: final.completedAt ?: Instant.now(),
                     )
@@ -765,8 +766,8 @@ public class ChatSession(
                             completedAt = reasoning.completedAt ?: Instant.now(),
                         )
                     }
-                    // Empty reasoning is dropped unless it carries encrypted content to round-trip.
-                    if (!reasoning.hasVisibleContent && reasoning.encryptedContent == null) continue
+                    // Empty reasoning is dropped unless it carries something to send back.
+                    if (!reasoning.hasVisibleContent && reasoning.encryptedContent == null && reasoning.providerItem == null) continue
                     kept.add(reasoning)
                 }
                 is ToolCallItem -> {

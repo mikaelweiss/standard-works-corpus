@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
@@ -30,11 +31,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.openchatui.ui.foundation.RuntimePermissionRequester
 import dev.openchatui.ui.foundation.prefersDarkAppearance
 import dev.openchatui.ui.workspace.ChatWorkspaceView
 import dev.openchatui.ui.workspace.WorkspaceShellOptions
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private val permissions = ActivityPermissionRequester(this)
     private lateinit var model: CorpusAppModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +55,7 @@ class MainActivity : ComponentActivity() {
         }
         val debugPrompt = if (BuildConfig.DEBUG) intent?.getStringExtra("debug_prompt") else null
         val openSettings = if (BuildConfig.DEBUG) intent?.getBooleanExtra("debug_open_settings", false) == true else false
-        model = CorpusAppModel(applicationContext, apiBaseUrl = apiBaseUrl)
+        model = CorpusAppModel(applicationContext, apiBaseUrl = apiBaseUrl, permissions = permissions)
         model.start(debugPrompt = debugPrompt, openSettings = openSettings)
 
         setContent {
@@ -74,8 +82,8 @@ class MainActivity : ComponentActivity() {
                         options = WorkspaceShellOptions(
                             sidebar = true,
                             incognito = false,
-                            projects = false,
-                            bottomBar = false,
+                            projects = true,
+                            bottomBar = true,
                         ),
                     )
                     if (model.isSettingsOpen) {
@@ -129,6 +137,27 @@ private fun UpdateRequiredScreen(message: String, updateUrl: String?) {
                     Text("Update")
                 }
             }
+        }
+    }
+}
+
+/** Shows the system permission prompt through an activity result launcher, one request at a time. */
+private class ActivityPermissionRequester(activity: ComponentActivity) : RuntimePermissionRequester {
+    private val mutex = Mutex()
+    private var pending: CompletableDeferred<Map<String, Boolean>>? = null
+    private val launcher = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        pending?.complete(result)
+        pending = null
+    }
+
+    // Capabilities may ask from a background dispatcher; the launcher only works on the main thread.
+    override suspend fun request(permissions: List<String>): Boolean = withContext(Dispatchers.Main.immediate) {
+        mutex.withLock {
+            val result = CompletableDeferred<Map<String, Boolean>>()
+            pending = result
+            launcher.launch(permissions.toTypedArray())
+            val granted = result.await()
+            permissions.all { granted[it] == true }
         }
     }
 }

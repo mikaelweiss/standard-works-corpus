@@ -168,6 +168,10 @@ internal fun MessageThreadView(
                             onFeedback = { session.send(ChatSessionCommand.SetFeedback(message.id, it)) },
                         )
                     }
+                    val disclaimer = brand.disclaimer
+                    if (row.showsActions && message.id == lastAssistantMessageId && !disclaimer.isNullOrEmpty()) {
+                        Text(disclaimer, style = theme.captionStyle.copy(color = theme.mutedTextColor), modifier = Modifier.padding(top = 6.dp))
+                    }
                     if (row.isFirstReply && conversation.isIncognito) {
                         Text(brand.resolvedIncognitoNotice, style = theme.captionStyle.copy(color = theme.mutedTextColor), modifier = Modifier.padding(top = 2.dp))
                     }

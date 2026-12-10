@@ -1,5 +1,6 @@
 package dev.openchatui.ui.foundation
 
+import dev.openchatui.models.ChatConversation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.AnnotatedString
 import dev.openchatui.models.ArtifactItem
@@ -14,6 +15,34 @@ import dev.openchatui.models.decodePayload
 import java.util.UUID
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.serializer
+
+/** Who can open a shared chat's link. */
+public enum class OpenChatShareAccess {
+    OnlyMe,
+    AnyoneWithLink,
+}
+
+/**
+ * Publishes chats and artifacts as links on the host app's own servers. OpenChatUI only draws the
+ * Share sheets; without a provider it falls back to the system share sheet with the content itself.
+ */
+public interface OpenChatSharingProvider {
+    /** The access choices the Share sheet offers. One choice hides the picker. */
+    public val supportedAccess: List<OpenChatShareAccess> get() = OpenChatShareAccess.entries
+
+    /** Who can open the chat's link now, [OpenChatShareAccess.OnlyMe] when it has none. */
+    public suspend fun currentAccess(conversationId: UUID): OpenChatShareAccess = OpenChatShareAccess.OnlyMe
+
+    /**
+     * Sets who can open the chat's link. [OpenChatShareAccess.AnyoneWithLink] returns a link to the chat
+     * as it stands now, without later messages; [OpenChatShareAccess.OnlyMe] turns any existing link
+     * off and returns `null`.
+     */
+    public suspend fun setAccess(access: OpenChatShareAccess, conversation: ChatConversation): String?
+
+    /** A link to the artifact's latest version. */
+    public suspend fun shareLink(artifact: ArtifactItem, conversationId: UUID): String
+}
 
 /** Something a capability view can hand to the system share sheet. */
 public sealed interface CapabilityShareItem {

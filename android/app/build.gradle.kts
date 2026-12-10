@@ -67,6 +67,7 @@ dependencies {
     implementation(project(":openchat-maps"))
     implementation(project(":openchat-artifacts"))
     implementation(project(":openchat-mcp"))
+    implementation(project(":openchat-voice"))
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)

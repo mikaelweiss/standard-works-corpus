@@ -5,7 +5,7 @@ import dev.openchatui.models.OpenChatBrandConfig
 import dev.openchatui.models.RgbaColor
 
 object AppConfig {
-    const val MODEL_ID = "accounts/fireworks/models/glm-5p3-flash"
+    const val MODEL_ID = "anthropic/claude-haiku-5.5"
     const val MCP_SERVER_ID = "swc"
     const val MCP_DISPLAY_NAME = "Standard Works Corpus"
     const val API_BASE_URL = "https://api.standardworkscorpus.org"

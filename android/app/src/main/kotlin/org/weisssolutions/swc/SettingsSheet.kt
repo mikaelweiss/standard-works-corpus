@@ -117,10 +117,14 @@ fun SettingsSheet(
 
             Text("About", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Standard Works Corpus v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AppConfig.SITE_URL)))
-            }) {
-                Text("Visit standardworkscorpus.org")
+            for ((title, url) in listOf(
+                "Visit standardworkscorpus.org" to AppConfig.SITE_URL,
+                "Terms of Service" to "${AppConfig.SITE_URL}/terms",
+                "Privacy Policy" to "${AppConfig.SITE_URL}/privacy",
+            )) {
+                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) {
+                    Text(title)
+                }
             }
 
             Spacer(Modifier.height(16.dp))

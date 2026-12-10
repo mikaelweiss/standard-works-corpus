@@ -154,6 +154,11 @@ public data class ReasoningItem(
     val content: String = "",
     /** Opaque provider blob that must be sent back verbatim in stateless mode. */
     val encryptedContent: String? = null,
+    /**
+     * The provider's own reasoning item, kept whole so it can go back exactly as received. Some
+     * providers sign reasoning in fields outside the standard ones.
+     */
+    val providerItem: kotlinx.serialization.json.JsonElement? = null,
     val status: ItemStatus = ItemStatus.Completed,
     @Serializable(with = InstantSerializer::class)
     val startedAt: Instant = Instant.now(),

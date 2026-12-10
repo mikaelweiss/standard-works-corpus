@@ -60,6 +60,24 @@ class OpenResponsesTransportTest {
         OpenResponsesTransport(TransportTestSupport.BASE_URL, auth, httpClient = MockHttpClient(response))
 
     @Test
+    fun reasoningItemsGoBackExactlyAsReceived() {
+        val signed = """{"id":"rs_tmp_1","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"Shortest verse first."}],"summary":[],"signature":"CAQSvQ=="}"""
+        val events = OpenResponsesEventParser().handle(SseEvent(data = """{"type":"response.output_item.done","item":$signed}"""))
+        val reasoning = events.filterIsInstance<ChatStreamEvent.ReasoningCompleted>().single().item
+        assertEquals("Shortest verse first.", reasoning.content)
+        assertNull(reasoning.encryptedContent)
+
+        val body = OpenResponsesTransport.requestBody(ChatRequest(model = "m", items = listOf(reasoning)))
+        assertEquals(json(signed), body["input"]?.arrayValue?.first())
+    }
+
+    @Test
+    fun reasoningWithoutAnythingToReplayIsLeftOut() {
+        val body = OpenResponsesTransport.requestBody(ChatRequest(model = "m", items = listOf(ReasoningItem(id = "r", content = "Local only."))))
+        assertEquals(0, body["input"]?.arrayValue?.size)
+    }
+
+    @Test
     fun statelessBodyPreservesEncryptedReasoningAndMapsItems() {
         val request = ChatRequest(
             model = "gpt-test",

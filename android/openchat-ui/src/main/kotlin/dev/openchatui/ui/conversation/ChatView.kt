@@ -80,6 +80,7 @@ import dev.openchatui.ui.foundation.secondaryTextColor
 import dev.openchatui.ui.foundation.surfaceColor
 import dev.openchatui.ui.sheets.ActivitySheet
 import dev.openchatui.ui.sheets.ConnectorsSheet
+import dev.openchatui.ui.sheets.ConversationShareSheet
 import dev.openchatui.ui.sheets.ConversationOutlineSheet
 import dev.openchatui.ui.sheets.ModelSelectorSheet
 import dev.openchatui.ui.sheets.MoreOptionsSheet
@@ -188,7 +189,7 @@ private fun ChatViewContent(
         containerColor = theme.canvasColor,
         contentColor = theme.primaryTextColor,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { ChatTopBar(session, screen, shellChrome) },
+        topBar = { ChatTopBar(session, screen, shellChrome, configuration.sharing != null) },
         bottomBar = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AnimatedVisibility(screen.notice != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
@@ -246,6 +247,7 @@ private fun ChatViewContent(
                 ChatSheet.Outline -> ConversationOutlineSheet(session, onJump = { screen.scrollTarget = it }, onClose = close)
                 ChatSheet.Activity -> ActivitySheet(session.activityItems, onOpen = { screen.fullScreenArtifact = it }, onClose = close)
                 ChatSheet.LiveVoice -> configuration.registry.liveVoice?.invoke(capabilityContext, close)
+                ChatSheet.Share -> configuration.sharing?.let { ConversationShareSheet(conversation, it, close) }
                 is ChatSheet.Capability -> SheetScaffold(sheet.title, close) { sheet.content() }
             }
         }

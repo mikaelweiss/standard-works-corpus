@@ -134,7 +134,13 @@ public data class ChatColorTokens(
     val codeBackground: RgbaColor,
     val destructive: RgbaColor,
     val success: RgbaColor,
-)
+    /** Cautions, such as a usage warning beside an effort level. `null` uses [DEFAULT_WARNING]. */
+    val warning: RgbaColor? = null,
+) {
+    public companion object {
+        public val DEFAULT_WARNING: RgbaColor = RgbaColor.hex("#E0A040")
+    }
+}
 
 @Serializable
 public data class ChatTypographyTokens(
@@ -187,6 +193,7 @@ public data class ChatTheme(
                 codeBackground = RgbaColor.hex("#161514"),
                 destructive = RgbaColor.hex("#E5534B"),
                 success = RgbaColor.hex("#57A773"),
+                warning = RgbaColor.hex("#E8A33D"),
             ),
         )
 
@@ -205,6 +212,7 @@ public data class ChatTheme(
                 codeBackground = RgbaColor.hex("#F3F1EA"),
                 destructive = RgbaColor.hex("#C9372C"),
                 success = RgbaColor.hex("#2F7D4F"),
+                warning = RgbaColor.hex("#A8640A"),
             ),
         )
     }
@@ -220,11 +228,13 @@ public data class OpenChatBrandConfig(
     val greeting: String = "How can I help you today?",
     val composerPlaceholder: String = "Ask anything",
     val incognitoNotice: String = "Incognito chats aren't saved to your history.",
-    val disclaimer: String? = null,
+    /** Shown under the latest finished reply. `null` hides it. */
+    val disclaimer: String? = DEFAULT_DISCLAIMER,
     val darkTheme: ChatTheme = ChatTheme.DefaultDark,
     val lightTheme: ChatTheme = ChatTheme.DefaultLight,
 ) {
     public companion object {
         public val Default: OpenChatBrandConfig = OpenChatBrandConfig()
+        public const val DEFAULT_DISCLAIMER: String = "AI can make mistakes. Please check its work."
     }
 }
