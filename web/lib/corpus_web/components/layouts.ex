@@ -53,6 +53,10 @@ defmodule CorpusWeb.Layouts do
         and the code is <a href={"#{repository()}/blob/main/LICENSE.md"} class="underline">Apache 2.0</a>.
         Keep the <a href={"#{repository()}/blob/main/CREDITS.md"} class="underline">credits</a>
         when you share the data.
+        <div class="mt-3 flex gap-4">
+          <.link href={~p"/terms"} class="underline">Terms</.link>
+          <.link href={~p"/privacy"} class="underline">Privacy</.link>
+        </div>
       </div>
     </footer>
     """

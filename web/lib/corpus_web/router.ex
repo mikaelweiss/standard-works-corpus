@@ -55,6 +55,8 @@ defmodule CorpusWeb.Router do
     live "/read/:edition/:book/:chapter", ChapterLive
     live "/entities/:id", EntityLive
     get "/share/:id", ShareController, :show
+    get "/terms", LegalController, :terms
+    get "/privacy", LegalController, :privacy
 
     live_session :data, session: {CorpusWeb.DataLive, :session, []} do
       live "/data", DataLive, :table

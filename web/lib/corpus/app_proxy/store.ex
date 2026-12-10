@@ -7,6 +7,7 @@ defmodule Corpus.AppProxy.Store do
   alias Exqlite.Sqlite3
 
   @challenge_ttl_seconds 300
+  @usage_retention_days 30
 
   def start_link(opts \\ []) do
     name = Keyword.get(opts, :name, __MODULE__)
@@ -219,6 +220,8 @@ defmodule Corpus.AppProxy.Store do
 
   def handle_call({:record_usage, device_id, ip, usage}, _from, %{conn: conn} = state) do
     day = today_iso()
+    oldest_kept = Date.utc_today() |> Date.add(-@usage_retention_days) |> Date.to_iso8601()
+    exec!(conn, "DELETE FROM daily_usage WHERE day < ?1", [oldest_kept])
 
     %{
       input_tokens: input_tokens,
