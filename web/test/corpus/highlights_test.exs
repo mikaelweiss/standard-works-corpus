@@ -68,8 +68,7 @@ defmodule Corpus.HighlightsTest do
 
     test "leaves out tables that hold no rows", %{tmp_dir: tmp_dir} do
       install(tmp_dir, """
-      drop table if exists summary;
-      create table summary (id integer primary key);
+      delete from summary;
       drop table if exists word_match;
       create table word_match (id integer primary key, word_id integer, other_word_id integer);
       """)

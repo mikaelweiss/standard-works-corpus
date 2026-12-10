@@ -51,7 +51,7 @@ defmodule Corpus.Search do
       :ok = Sqlite3.execute(dst, schema_sql())
       :ok = Sqlite3.execute(dst, "begin")
       index_verses(src, dst)
-      index_notes(src, dst)
+      if has_table?(src, "summary"), do: index_notes(src, dst)
       :ok = Sqlite3.execute(dst, "insert into verse_fts(verse_fts) values('optimize')")
       :ok = Sqlite3.execute(dst, "insert into note_fts(note_fts) values('optimize')")
       :ok = Sqlite3.execute(dst, "commit")
@@ -697,6 +697,18 @@ defmodule Corpus.Search do
     :ok = Sqlite3.bind(ins_fts, [vid, text])
     :done = Sqlite3.step(dst, ins_fts)
     :ok = Sqlite3.reset(ins_fts)
+  end
+
+  defp has_table?(db, name) do
+    {:ok, stmt} =
+      Sqlite3.prepare(db, "select 1 from sqlite_master where type = 'table' and name = ?1")
+
+    try do
+      :ok = Sqlite3.bind(stmt, [name])
+      match?({:row, _}, Sqlite3.step(db, stmt))
+    after
+      Sqlite3.release(db, stmt)
+    end
   end
 
   defp index_notes(src, dst) do
