@@ -5,7 +5,6 @@ struct RootView: View {
     @Bindable var controller: CorpusWorkspaceController
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
-    @AppStorage(AIConsentView.storageKey) private var hasAgreedToAIProcessing = false
 
     var body: some View {
         Group {
@@ -16,9 +15,6 @@ struct RootView: View {
                 ) { url in
                     openURL(url)
                 }
-            } else if !hasAgreedToAIProcessing {
-                AIConsentView { hasAgreedToAIProcessing = true }
-                    .openChatEnvironment(controller.configuration)
             } else {
                 ChatWorkspaceView(
                     workspace: controller.workspace,

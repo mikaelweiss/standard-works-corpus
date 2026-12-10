@@ -193,7 +193,8 @@ final class CorpusWorkspaceController {
             composerOptions: [.modelPicker, .dictation, .liveVoice],
             messageActions: .full,
             onOpenSettings: onOpenSettings,
-            sharing: CorpusSharing(attestClient: attestClient)
+            sharing: CorpusSharing(attestClient: attestClient),
+            sendConsent: AppConfig.sendConsent
         )
     }
 }

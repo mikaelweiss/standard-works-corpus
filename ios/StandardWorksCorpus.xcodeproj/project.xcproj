@@ -95,7 +95,7 @@
       ],
       "build-settings": {
         "CODE_SIGN_ENTITLEMENTS": "iOS/StandardWorksCorpus.entitlements",
-        "CURRENT_PROJECT_VERSION": "2",
+        "CURRENT_PROJECT_VERSION": "3",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Support/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Standard Works Corpus",

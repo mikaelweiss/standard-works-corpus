@@ -1,5 +1,6 @@
 import Foundation
 import OpenChatModels
+import OpenChatUI
 
 enum AppConfig {
     static let modelID = "anthropic/claude-haiku-5.5"
@@ -52,6 +53,18 @@ enum AppConfig {
         #endif
     }
 
+    /// App Review Guideline 5.1.2(i) requires permission before messages go to a third-party AI.
+    @MainActor
+    static var sendConsent: ChatSendConsent {
+        let key = "hasAgreedToAIProcessing"
+        return ChatSendConsent(
+            title: "Replies Are Written by AI",
+            message: "Your messages are sent to OpenRouter and Anthropic's Claude on Amazon Bedrock to write replies. To learn more, go to Settings and choose Privacy Policy.",
+            isAccepted: { UserDefaults.standard.bool(forKey: key) },
+            accept: { UserDefaults.standard.set(true, forKey: key) }
+        )
+    }
+
     static var brand: OpenChatBrandConfig {
         var dark = ChatTheme.defaultDark
         dark.colors.accent = RGBAColor(hex: "#E84A2D") ?? dark.colors.accent
@@ -66,6 +79,12 @@ enum AppConfig {
         light.colors.surface = RGBAColor(hex: "#F2EFE9") ?? light.colors.surface
         light.colors.elevatedSurface = RGBAColor(hex: "#FFFFFF") ?? light.colors.elevatedSurface
         light.colors.userBubble = RGBAColor(hex: "#EDE8DF") ?? light.colors.userBubble
+
+        #if os(macOS)
+        let desktopType = ChatTypographyTokens(bodySize: 15, captionSize: 12, headlineSize: 17, greetingSize: 28, codeSize: 13)
+        dark.typography = desktopType
+        light.typography = desktopType
+        #endif
 
         return OpenChatBrandConfig(
             appName: "Standard Works Corpus",
