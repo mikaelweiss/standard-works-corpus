@@ -72,7 +72,7 @@ defmodule CorpusWeb.AppProxyControllerTest do
     assert forced["update_required"] == true
   end
 
-  test "POST /v1/chat/completions returns 426 when update flag is enabled", %{conn: conn} do
+  test "POST /v1/responses returns 426 when update flag is enabled", %{conn: conn} do
     Application.put_env(:corpus, :app_gate,
       require_update: true,
       update_url: "https://apps.apple.com/app/test",
@@ -85,8 +85,8 @@ defmodule CorpusWeb.AppProxyControllerTest do
       |> put_req_header("x-app-version", "1.0.0")
       |> put_req_header("content-type", "application/json")
       |> post(
-        "/v1/chat/completions",
-        Jason.encode!(%{messages: [%{role: "user", content: "Hi"}]})
+        "/v1/responses",
+        Jason.encode!(%{input: [%{type: "message", role: "user", content: "Hi"}]})
       )
       |> json_response(426)
 
@@ -94,30 +94,45 @@ defmodule CorpusWeb.AppProxyControllerTest do
     assert resp["error"]["update_url"] == "https://apps.apple.com/app/test"
   end
 
-  test "streams SSE from Fireworks, records exact usage, and enforces $0.25/day budget", %{
-    conn: conn
-  } do
+  test "streams the reply from OpenRouter, charges its reported cost, and enforces $0.25/day budget",
+       %{conn: conn} do
     dev_id = "sim-#{System.unique_integer([:positive])}"
     {token, device_id} = register_dev_device(conn, dev_id)
 
+    completed = %{
+      type: "response.completed",
+      response: %{
+        id: "resp_1",
+        status: "completed",
+        usage: %{
+          input_tokens: 10_000,
+          input_tokens_details: %{cached_tokens: 4_000},
+          output_tokens: 2_000,
+          cost: 0.00164
+        }
+      }
+    }
+
     sse =
-      Enum.join(
+      Enum.map_join(
         [
-          ~s(data: {"id":"cmpl-1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"In the beginning"},"finish_reason":null}]}),
-          ~s(data: {"id":"cmpl-1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10000,"completion_tokens":2000,"prompt_tokens_details":{"cached_tokens":4000}}}),
-          "data: [DONE]",
-          ""
+          %{type: "response.created", response: %{id: "resp_1", status: "in_progress"}},
+          %{type: "response.output_text.delta", item_id: "msg_1", delta: "In the beginning"},
+          completed
         ],
-        "\n\n"
+        fn event -> "event: #{event.type}\ndata: #{Jason.encode!(event)}\n\n" end
       )
 
-    Req.Test.stub(Corpus.AppProxy.Fireworks, fn req_conn ->
+    Req.Test.stub(Corpus.AppProxy.OpenRouter, fn req_conn ->
       {:ok, raw_body, req_conn} = Plug.Conn.read_body(req_conn)
       decoded = Jason.decode!(raw_body)
-      assert decoded["model"] == "accounts/fireworks/models/glm-5p3-flash"
+      assert req_conn.request_path =~ ~r{/responses$}
+      assert decoded["model"] == "anthropic/claude-haiku-5.5"
+      assert decoded["provider"] == %{"only" => ["amazon-bedrock"], "allow_fallbacks" => false}
       assert decoded["stream"] == true
-      assert decoded["stream_options"] == %{"include_usage" => true}
-      assert hd(decoded["messages"])["role"] == "system"
+      assert decoded["store"] == false
+      assert decoded["reasoning"] == %{"effort" => "high"}
+      assert decoded["instructions"] =~ "Standard Works Corpus study assistant"
 
       req_conn
       |> Plug.Conn.put_resp_content_type("text/event-stream")
@@ -131,10 +146,11 @@ defmodule CorpusWeb.AppProxyControllerTest do
       |> put_req_header("x-app-version", "1.0.0")
       |> put_req_header("content-type", "application/json")
       |> post(
-        "/v1/chat/completions",
+        "/v1/responses",
         Jason.encode!(%{
           model: "hacked-model",
-          messages: [%{role: "user", content: "Quote Genesis 1:1"}]
+          reasoning: %{effort: "high"},
+          input: [%{type: "message", role: "user", content: "Quote Genesis 1:1"}]
         })
       )
 
@@ -148,13 +164,17 @@ defmodule CorpusWeb.AppProxyControllerTest do
       |> get("/v1/app/usage")
       |> json_response(200)
 
-    # 6000 * 150 + 4000 * 30 + 2000 * 500 = 2_020_000 nanodollars = $0.00202
-    assert usage["used_nanodollars"] == 2_020_000
+    assert usage["used_nanodollars"] == 1_640_000
     assert usage["limit_usd"] == 0.25
     assert usage["request_count"] == 1
 
-    # Push usage over $0.25 and verify the next request gets HTTP 429 budget_exceeded.
-    {:ok, _} = Store.record_usage(device_id, "127.0.0.1", 0, 0, 500_000)
+    {:ok, _} =
+      Store.record_usage(device_id, "127.0.0.1", %{
+        input_tokens: 0,
+        cached_input_tokens: 0,
+        output_tokens: 0,
+        cost_nanodollars: 250_000_000
+      })
 
     blocked =
       conn
@@ -163,8 +183,8 @@ defmodule CorpusWeb.AppProxyControllerTest do
       |> put_req_header("x-app-version", "1.0.0")
       |> put_req_header("content-type", "application/json")
       |> post(
-        "/v1/chat/completions",
-        Jason.encode!(%{messages: [%{role: "user", content: "More verses"}]})
+        "/v1/responses",
+        Jason.encode!(%{input: [%{type: "message", role: "user", content: "More verses"}]})
       )
       |> json_response(429)
 
@@ -185,8 +205,8 @@ defmodule CorpusWeb.AppProxyControllerTest do
       |> api_conn()
       |> put_req_header("content-type", "application/json")
       |> post(
-        "/v1/chat/completions",
-        Jason.encode!(%{messages: [%{role: "user", content: "Hi"}]})
+        "/v1/responses",
+        Jason.encode!(%{input: [%{type: "message", role: "user", content: "Hi"}]})
       )
       |> json_response(401)
 

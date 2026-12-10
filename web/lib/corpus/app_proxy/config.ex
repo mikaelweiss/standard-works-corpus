@@ -1,29 +1,34 @@
 defmodule Corpus.AppProxy.Config do
   @moduledoc false
 
-  @default_model "accounts/fireworks/models/glm-5p3-flash"
-  @default_fireworks_url "https://api.fireworks.ai/inference/v1"
+  @default_model "anthropic/claude-haiku-5.5"
+  @default_provider "amazon-bedrock"
+  @default_openrouter_url "https://openrouter.ai/api/v1"
   @default_team_id "976SMHMA6R"
   @default_bundle_id "org.weisssolutions.swc"
   @default_update_url "https://apps.apple.com/app/standard-works-corpus"
   @default_update_message "Please update Standard Works Corpus to continue studying."
 
-  # Fireworks GLM-5.3-Flash serverless rates in nanodollars per token:
-  # $0.15/1M uncached input, $0.03/1M cached input, $0.50/1M output.
-  @uncached_input_nanodollars_per_token 150
-  @cached_input_nanodollars_per_token 30
+  # Haiku 5.5 on Amazon Bedrock, in nanodollars per token. OpenRouter reports the exact cost of
+  # each reply, so these only price replies cut off before that report arrives.
+  # Prompts over 100k tokens cost 5x.
+  @uncached_input_nanodollars_per_token 100
+  @cached_input_nanodollars_per_token 10
   @output_nanodollars_per_token 500
+  @long_prompt_tokens 100_000
+  @long_prompt_multiplier 5
 
   def proxy_config, do: Application.get_env(:corpus, :app_proxy, [])
   def gate_config, do: Application.get_env(:corpus, :app_gate, [])
 
-  def fireworks_api_key, do: Keyword.get(proxy_config(), :fireworks_api_key)
+  def openrouter_api_key, do: Keyword.get(proxy_config(), :openrouter_api_key)
 
-  def fireworks_base_url,
-    do: Keyword.get(proxy_config(), :fireworks_base_url, @default_fireworks_url)
+  def openrouter_base_url,
+    do: Keyword.get(proxy_config(), :openrouter_base_url, @default_openrouter_url)
 
-  def fireworks_req_options, do: Keyword.get(proxy_config(), :fireworks_req_options, [])
+  def openrouter_req_options, do: Keyword.get(proxy_config(), :openrouter_req_options, [])
   def model, do: Keyword.get(proxy_config(), :model, @default_model)
+  def provider, do: Keyword.get(proxy_config(), :provider, @default_provider)
   def apple_team_id, do: Keyword.get(proxy_config(), :apple_team_id, @default_team_id)
   def bundle_id, do: Keyword.get(proxy_config(), :bundle_id, @default_bundle_id)
   def app_id, do: "#{apple_team_id()}.#{bundle_id()}"
@@ -48,9 +53,9 @@ defmodule Corpus.AppProxy.Config do
 
   def requests_per_minute, do: Keyword.get(proxy_config(), :requests_per_minute, 12)
   def max_concurrent, do: Keyword.get(proxy_config(), :max_concurrent, 2)
-  def max_output_tokens, do: Keyword.get(proxy_config(), :max_output_tokens, 4_096)
-  def max_messages, do: Keyword.get(proxy_config(), :max_messages, 40)
-  def max_body_bytes, do: Keyword.get(proxy_config(), :max_body_bytes, 262_144)
+  def max_output_tokens, do: Keyword.get(proxy_config(), :max_output_tokens, 16_000)
+  def max_input_items, do: Keyword.get(proxy_config(), :max_input_items, 200)
+  def max_body_bytes, do: Keyword.get(proxy_config(), :max_body_bytes, 393_216)
   def token_ttl_seconds, do: Keyword.get(proxy_config(), :token_ttl_seconds, 3_600)
 
   def db_path do
@@ -64,10 +69,11 @@ defmodule Corpus.AppProxy.Config do
     cached = min(max(cached_input_tokens, 0), max(input_tokens, 0))
     uncached = max(input_tokens - cached, 0)
     output = max(output_tokens, 0)
+    multiplier = if input_tokens > @long_prompt_tokens, do: @long_prompt_multiplier, else: 1
 
-    uncached * @uncached_input_nanodollars_per_token +
-      cached * @cached_input_nanodollars_per_token +
-      output * @output_nanodollars_per_token
+    (uncached * @uncached_input_nanodollars_per_token +
+       cached * @cached_input_nanodollars_per_token +
+       output * @output_nanodollars_per_token) * multiplier
   end
 
   def gate_status(client_version) do

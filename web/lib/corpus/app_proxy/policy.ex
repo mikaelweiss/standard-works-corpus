@@ -43,21 +43,24 @@ defmodule Corpus.AppProxy.Policy do
   def allowed_tool_names, do: @allowed_tool_names
   def system_prompt, do: @system_prompt
 
-  def sanitize_request(payload) when is_map(payload) do
-    with {:ok, messages} <- validate_messages(payload["messages"]),
-         {:ok, tools} <- validate_tools(payload["tools"]) do
-      max_tokens = clamp_max_tokens(payload["max_tokens"] || payload["max_completion_tokens"])
+  @efforts ~w(none minimal low medium high xhigh max)
+  @summaries ~w(auto concise detailed)
 
+  def sanitize_request(payload) when is_map(payload) do
+    with {:ok, input} <- validate_input(payload["input"]),
+         {:ok, tools} <- validate_tools(payload["tools"]) do
       sanitized =
         %{
           "model" => Config.model(),
-          "messages" => [%{"role" => "system", "content" => @system_prompt} | messages],
+          "instructions" => @system_prompt,
+          "input" => input,
           "stream" => true,
-          "stream_options" => %{"include_usage" => true},
-          "max_tokens" => max_tokens
+          "store" => false,
+          "max_output_tokens" => clamp_max_tokens(payload["max_output_tokens"]),
+          "reasoning" => reasoning(payload["reasoning"]),
+          "provider" => %{"only" => [Config.provider()], "allow_fallbacks" => false}
         }
         |> maybe_put_tools(tools, payload["tool_choice"])
-        |> maybe_put_number("temperature", payload["temperature"], 0.0, 1.2)
 
       {:ok, sanitized}
     end
@@ -73,99 +76,100 @@ defmodule Corpus.AppProxy.Policy do
     |> max(1)
   end
 
-  defp validate_messages(messages) when is_list(messages) and messages != [] do
-    # Drop client-supplied system/developer prompts so server instructions cannot be overridden.
-    filtered =
-      Enum.reject(messages, fn
+  defp validate_input(text) when is_binary(text) and text != "" do
+    {:ok, [%{"type" => "message", "role" => "user", "content" => [input_text(text)]}]}
+  end
+
+  defp validate_input(items) when is_list(items) do
+    # Drop client-supplied system and developer messages so server instructions cannot be overridden.
+    items =
+      Enum.reject(items, fn
         %{"role" => role} -> role in ["system", "developer"]
         _ -> false
       end)
 
     cond do
-      filtered == [] ->
+      not Enum.any?(items, &match?(%{"role" => "user"}, &1)) ->
         {:error, "At least one user message is required."}
 
-      length(filtered) > Config.max_messages() ->
-        {:error,
-         "Conversation exceeds the #{Config.max_messages()}-message limit. Start a new chat."}
+      length(items) > Config.max_input_items() ->
+        {:error, "This chat is too long. Start a new chat."}
 
       true ->
-        validate_each_message(filtered)
+        map_all(items, &validate_item/1)
     end
   end
 
-  defp validate_messages(_), do: {:error, "Field `messages` must be a non-empty list."}
+  defp validate_input(_), do: {:error, "Field `input` must be a non-empty list."}
 
-  defp validate_each_message(messages) do
-    Enum.reduce_while(messages, {:ok, []}, fn msg, {:ok, acc} ->
-      case validate_message(msg) do
-        {:ok, clean} -> {:cont, {:ok, [clean | acc]}}
-        {:error, _} = err -> {:halt, err}
-      end
+  defp validate_item(%{"role" => role} = item) when role in ["user", "assistant"] do
+    with {:ok, content} <- validate_content(role, item["content"]) do
+      {:ok, %{"type" => "message", "role" => role, "content" => content}}
+    end
+  end
+
+  defp validate_item(%{"type" => "function_call", "call_id" => id, "name" => name} = item)
+       when is_binary(id) and is_binary(name) do
+    if MapSet.member?(@allowed_tool_names, name) do
+      arguments = if is_binary(item["arguments"]), do: item["arguments"], else: "{}"
+
+      {:ok,
+       %{"type" => "function_call", "call_id" => id, "name" => name, "arguments" => arguments}}
+    else
+      {:error, "Tool `#{name}` is not permitted."}
+    end
+  end
+
+  defp validate_item(%{"type" => "function_call_output", "call_id" => id, "output" => output})
+       when is_binary(id) and is_binary(output) do
+    {:ok, %{"type" => "function_call_output", "call_id" => id, "output" => output}}
+  end
+
+  # Reasoning items carry the provider's signature, which only verifies when they go back unchanged.
+  defp validate_item(%{"type" => "reasoning"} = item), do: {:ok, item}
+
+  defp validate_item(%{"type" => type}) when is_binary(type),
+    do: {:error, "Unsupported input item `#{type}`."}
+
+  defp validate_item(_), do: {:error, "Unsupported input item."}
+
+  defp validate_content(role, text) when is_binary(text), do: {:ok, [text_part(role, text)]}
+
+  defp validate_content(role, parts) when is_list(parts) and parts != [] do
+    map_all(parts, fn
+      %{"type" => type, "text" => text}
+      when type in ["input_text", "output_text"] and is_binary(text) ->
+        {:ok, text_part(role, text)}
+
+      %{"type" => type} ->
+        {:error, "Unsupported content type `#{type}`. Only text is allowed."}
+
+      _ ->
+        {:error, "Invalid content part."}
     end)
-    |> case do
-      {:ok, reversed} -> {:ok, Enum.reverse(reversed)}
-      error -> error
-    end
   end
 
-  defp validate_message(%{"role" => role} = msg) when role in ["user", "assistant", "tool"] do
-    with {:ok, content} <- validate_content(msg["content"]) do
-      base = %{"role" => role, "content" => content}
+  defp validate_content(_role, _), do: {:error, "Message content must be text."}
 
-      clean =
-        base
-        |> maybe_copy(msg, "tool_call_id")
-        |> maybe_copy(msg, "name")
-        |> maybe_copy(msg, "tool_calls")
+  defp text_part("assistant", text), do: %{"type" => "output_text", "text" => text}
+  defp text_part(_role, text), do: input_text(text)
 
-      {:ok, clean}
-    end
-  end
-
-  defp validate_message(_), do: {:error, "Unsupported message format or role."}
-
-  defp validate_content(nil), do: {:ok, ""}
-  defp validate_content(text) when is_binary(text), do: {:ok, text}
-
-  defp validate_content(parts) when is_list(parts) do
-    Enum.reduce_while(parts, {:ok, []}, fn
-      %{"type" => "text", "text" => text}, {:ok, acc} when is_binary(text) ->
-        {:cont, {:ok, [%{"type" => "text", "text" => text} | acc]}}
-
-      %{"type" => type}, _ ->
-        {:halt, {:error, "Unsupported content type `#{type}`. Only text is allowed."}}
-
-      _, _ ->
-        {:halt, {:error, "Invalid content part."}}
-    end)
-    |> case do
-      {:ok, reversed} -> {:ok, Enum.reverse(reversed)}
-      error -> error
-    end
-  end
-
-  defp validate_content(_), do: {:error, "Message content must be text."}
+  defp input_text(text), do: %{"type" => "input_text", "text" => text}
 
   defp validate_tools(nil), do: {:ok, []}
 
   defp validate_tools(tools) when is_list(tools) do
-    Enum.reduce_while(tools, {:ok, []}, fn
-      %{"type" => "function", "function" => %{"name" => name} = func}, {:ok, acc}
-      when is_binary(name) ->
+    map_all(tools, fn
+      %{"type" => "function", "name" => name} = tool when is_binary(name) ->
         if MapSet.member?(@allowed_tool_names, name) do
-          {:cont, {:ok, [%{"type" => "function", "function" => func} | acc]}}
+          {:ok, Map.take(tool, ["type", "name", "description", "parameters", "strict"])}
         else
-          {:halt, {:error, "Tool `#{name}` is not permitted."}}
+          {:error, "Tool `#{name}` is not permitted."}
         end
 
-      _, _ ->
-        {:halt, {:error, "Invalid tool definition."}}
+      _ ->
+        {:error, "Invalid tool definition."}
     end)
-    |> case do
-      {:ok, reversed} -> {:ok, Enum.reverse(reversed)}
-      error -> error
-    end
   end
 
   defp validate_tools(_), do: {:error, "Field `tools` must be a list."}
@@ -173,23 +177,31 @@ defmodule Corpus.AppProxy.Policy do
   defp maybe_put_tools(body, [], _tool_choice), do: body
 
   defp maybe_put_tools(body, tools, tool_choice) do
-    body = Map.put(body, "tools", tools)
+    choice =
+      case tool_choice do
+        choice when choice in ["auto", "none", "required"] ->
+          choice
 
-    case tool_choice do
-      choice when choice in ["auto", "none", "required"] ->
-        Map.put(body, "tool_choice", choice)
+        %{"type" => "function", "name" => name} when is_binary(name) ->
+          if MapSet.member?(@allowed_tool_names, name),
+            do: %{"type" => "function", "name" => name},
+            else: "auto"
 
-      %{"type" => "function", "function" => %{"name" => name}} when is_binary(name) ->
-        if MapSet.member?(@allowed_tool_names, name) do
-          Map.put(body, "tool_choice", tool_choice)
-        else
-          Map.put(body, "tool_choice", "auto")
-        end
+        _ ->
+          "auto"
+      end
 
-      _ ->
-        Map.put(body, "tool_choice", "auto")
+    Map.merge(body, %{"tools" => tools, "tool_choice" => choice})
+  end
+
+  defp reasoning(%{"effort" => effort} = reasoning) when effort in @efforts do
+    case reasoning["summary"] do
+      summary when summary in @summaries -> %{"effort" => effort, "summary" => summary}
+      _ -> %{"effort" => effort}
     end
   end
+
+  defp reasoning(_), do: %{"effort" => "medium"}
 
   defp clamp_max_tokens(val) when is_integer(val) and val > 0 do
     min(val, Config.max_output_tokens())
@@ -197,16 +209,16 @@ defmodule Corpus.AppProxy.Policy do
 
   defp clamp_max_tokens(_), do: Config.max_output_tokens()
 
-  defp maybe_put_number(map, key, val, lo, hi) when is_number(val) do
-    Map.put(map, key, val |> max(lo) |> min(hi))
-  end
-
-  defp maybe_put_number(map, _key, _val, _lo, _hi), do: map
-
-  defp maybe_copy(dest, src, key) do
-    case Map.fetch(src, key) do
-      {:ok, val} when not is_nil(val) -> Map.put(dest, key, val)
-      _ -> dest
+  defp map_all(list, fun) do
+    Enum.reduce_while(list, {:ok, []}, fn element, {:ok, acc} ->
+      case fun.(element) do
+        {:ok, clean} -> {:cont, {:ok, [clean | acc]}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, reversed} -> {:ok, Enum.reverse(reversed)}
+      error -> error
     end
   end
 end

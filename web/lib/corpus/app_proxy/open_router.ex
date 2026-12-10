@@ -1,27 +1,27 @@
-defmodule Corpus.AppProxy.Fireworks do
+defmodule Corpus.AppProxy.OpenRouter do
   @moduledoc false
 
   require Logger
 
   alias Corpus.AppProxy.{Config, Policy}
 
+  @finished_events ~w(response.completed response.incomplete response.failed)
+
   @doc """
-  Streams a sanitized Chat Completions request to Fireworks AI, forwarding SSE
-  chunks directly onto `conn` and returning `{:ok, conn, usage}` or
-  `{:error, status, message, conn}`.
+  Streams a sanitized Responses request to OpenRouter, forwarding SSE chunks
+  directly onto `conn`. Returns `{:ok, conn, usage}` or `{:error, status, message, conn}`.
   """
-  def stream_chat(conn, sanitized_payload) do
-    api_key = Config.fireworks_api_key()
+  def stream_response(conn, sanitized_payload) do
+    api_key = Config.openrouter_api_key()
 
     if not is_binary(api_key) or api_key == "" do
       {:error, 503, "Chat service is not configured yet.", conn}
     else
-      url = String.trim_trailing(Config.fireworks_base_url(), "/") <> "/chat/completions"
+      url = String.trim_trailing(Config.openrouter_base_url(), "/") <> "/responses"
 
       acc = %{
         conn: conn,
         started?: false,
-        aborted?: false,
         status: nil,
         error_body: "",
         sse_buffer: "",
@@ -36,17 +36,18 @@ defmodule Corpus.AppProxy.Fireworks do
           headers: [
             {"authorization", "Bearer " <> api_key},
             {"content-type", "application/json"},
-            {"accept", "text/event-stream"}
+            {"accept", "text/event-stream"},
+            {"x-title", "Standard Works Corpus"}
           ],
           json: sanitized_payload,
-          receive_timeout: 120_000,
+          receive_timeout: 180_000,
           retry: false,
           into: fn {:data, chunk}, {req, resp} ->
             state = Req.Response.get_private(resp, :proxy_state, acc)
             {action, next_state} = handle_chunk(chunk, resp.status, state)
             {action, {req, Req.Response.put_private(resp, :proxy_state, next_state)}}
           end
-        ] ++ Config.fireworks_req_options()
+        ] ++ Config.openrouter_req_options()
 
       case Req.request(req_opts) do
         {:ok, resp} ->
@@ -54,7 +55,7 @@ defmodule Corpus.AppProxy.Fireworks do
           finalize_stream(resp.status, state, sanitized_payload)
 
         {:error, reason} ->
-          Logger.error("Fireworks proxy request failed: #{inspect(reason)}")
+          Logger.error("OpenRouter request failed: #{inspect(reason)}")
           {:error, 502, "Could not reach the language model. Please try again.", conn}
       end
     end
@@ -63,32 +64,25 @@ defmodule Corpus.AppProxy.Fireworks do
   defp handle_chunk(chunk, status, state) when status in 200..299 do
     state = ensure_chunked_started(state)
     {sse_buffer, usage} = scan_sse_usage(state.sse_buffer <> chunk, state.usage)
-    output_bytes = state.output_bytes + byte_size(chunk)
+
+    state = %{
+      state
+      | sse_buffer: sse_buffer,
+        usage: usage,
+        output_bytes: state.output_bytes + byte_size(chunk)
+    }
 
     case Plug.Conn.chunk(state.conn, chunk) do
-      {:ok, conn} ->
-        {:cont,
-         %{state | conn: conn, sse_buffer: sse_buffer, usage: usage, output_bytes: output_bytes}}
-
-      {:error, _reason} ->
-        {:halt,
-         %{
-           state
-           | aborted?: true,
-             sse_buffer: sse_buffer,
-             usage: usage,
-             output_bytes: output_bytes
-         }}
+      {:ok, conn} -> {:cont, %{state | conn: conn}}
+      {:error, _reason} -> {:halt, state}
     end
   end
 
   defp handle_chunk(chunk, status, state) do
     error_body =
-      if byte_size(state.error_body) < 4_096 do
-        state.error_body <> chunk
-      else
-        state.error_body
-      end
+      if byte_size(state.error_body) < 4_096,
+        do: state.error_body <> chunk,
+        else: state.error_body
 
     {:cont, %{state | status: status, error_body: error_body}}
   end
@@ -108,27 +102,15 @@ defmodule Corpus.AppProxy.Fireworks do
 
   defp finalize_stream(status, state, sanitized_payload) when status in 200..299 do
     usage =
-      case state.usage do
-        %{} = exact ->
-          exact
-
-        nil ->
-          # Fall back to a conservative byte estimate when a client disconnects before the final usage chunk.
-          %{
-            input_tokens: Policy.estimate_prompt_tokens(sanitized_payload),
-            cached_input_tokens: 0,
-            output_tokens: max(div(state.output_bytes, 4), 1)
-          }
-      end
+      state.usage ||
+        estimated_usage(Policy.estimate_prompt_tokens(sanitized_payload), state.output_bytes)
 
     conn = if state.started?, do: state.conn, else: ensure_chunked_started(state).conn
     {:ok, conn, usage}
   end
 
   defp finalize_stream(status, state, _sanitized_payload) do
-    Logger.warning(
-      "Fireworks upstream error #{status}: #{String.slice(state.error_body, 0, 500)}"
-    )
+    Logger.warning("OpenRouter error #{status}: #{String.slice(state.error_body, 0, 500)}")
 
     {client_status, message} =
       case status do
@@ -145,40 +127,55 @@ defmodule Corpus.AppProxy.Fireworks do
     {:error, client_status, message, state.conn}
   end
 
+  # A client that disconnects early never sees the final usage, so charge a byte-based estimate.
+  defp estimated_usage(input_tokens, output_bytes) do
+    output_tokens = max(div(output_bytes, 4), 1)
+
+    %{
+      input_tokens: input_tokens,
+      cached_input_tokens: 0,
+      output_tokens: output_tokens,
+      cost_nanodollars: Config.cost_nanodollars(input_tokens, 0, output_tokens)
+    }
+  end
+
   defp scan_sse_usage(buffer, current_usage) do
-    parts = String.split(buffer, "\n")
-    {complete_lines, [remainder]} = Enum.split(parts, -1)
+    {complete_lines, [remainder]} = buffer |> String.split("\n") |> Enum.split(-1)
 
     usage =
       Enum.reduce(complete_lines, current_usage, fn line, acc ->
-        case extract_usage_from_line(String.trim(line)) do
-          nil -> acc
-          found -> found
-        end
+        usage_from_line(String.trim(line)) || acc
       end)
 
     {remainder, usage}
   end
 
-  defp extract_usage_from_line("data: [DONE]"), do: nil
+  defp usage_from_line("data: " <> json) do
+    with {:ok, %{"type" => type, "response" => %{"usage" => %{} = usage}}}
+         when type in @finished_events <-
+           Jason.decode(json) do
+      input = to_int(usage["input_tokens"])
+      cached = to_int(get_in(usage, ["input_tokens_details", "cached_tokens"]))
+      output = to_int(usage["output_tokens"])
 
-  defp extract_usage_from_line("data: " <> json_str) do
-    case Jason.decode(json_str) do
-      {:ok, %{"usage" => %{} = usage}} ->
-        prompt = to_int(usage["prompt_tokens"])
-        completion = to_int(usage["completion_tokens"])
-        cached = to_int(get_in(usage, ["prompt_tokens_details", "cached_tokens"]))
-
-        if prompt > 0 or completion > 0 do
-          %{input_tokens: prompt, cached_input_tokens: cached, output_tokens: completion}
+      cost =
+        case usage["cost"] do
+          usd when is_number(usd) and usd >= 0 -> round(usd * 1_000_000_000)
+          _ -> Config.cost_nanodollars(input, cached, output)
         end
 
-      _ ->
-        nil
+      %{
+        input_tokens: input,
+        cached_input_tokens: cached,
+        output_tokens: output,
+        cost_nanodollars: cost
+      }
+    else
+      _ -> nil
     end
   end
 
-  defp extract_usage_from_line(_), do: nil
+  defp usage_from_line(_), do: nil
 
   defp to_int(n) when is_integer(n) and n >= 0, do: n
   defp to_int(_), do: 0

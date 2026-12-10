@@ -39,8 +39,8 @@ existing_proxy = Application.get_env(:corpus, :app_proxy, [])
 
 proxy_overrides =
   [
-    fireworks_api_key: System.get_env("FIREWORKS_API_KEY"),
-    fireworks_base_url: System.get_env("FIREWORKS_BASE_URL"),
+    openrouter_api_key: System.get_env("OPENROUTER_API_KEY"),
+    openrouter_base_url: System.get_env("OPENROUTER_BASE_URL"),
     apple_team_id: System.get_env("APPLE_TEAM_ID"),
     bundle_id: System.get_env("APP_BUNDLE_ID"),
     daily_budget_cents: env_int.("CHAT_DAILY_BUDGET_CENTS", nil),

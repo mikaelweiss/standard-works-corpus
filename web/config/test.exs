@@ -15,8 +15,8 @@ config :corpus,
   query: [timeout: 1_000, max_rows: 5],
   req_options: [plug: {Req.Test, Corpus.GitHub}, retry: false],
   app_proxy: [
-    fireworks_api_key: "test-fireworks-key",
-    fireworks_req_options: [plug: {Req.Test, Corpus.AppProxy.Fireworks}, retry: false],
+    openrouter_api_key: "test-openrouter-key",
+    openrouter_req_options: [plug: {Req.Test, Corpus.AppProxy.OpenRouter}, retry: false],
     allow_dev_attest: true,
     allow_sandbox_attest: true
   ]

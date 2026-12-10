@@ -31,9 +31,9 @@ defmodule CorpusWeb.Router do
     post "/v1/app/android/register", AppController, :android_register
     post "/v1/app/android/token", AppController, :android_token
     get "/v1/app/usage", AppController, :usage
-    post "/v1/chat/completions", ChatProxyController, :completions
+    post "/v1/responses", ChatProxyController, :responses
     options "/v1/app/*path", AppController, :preflight
-    options "/v1/chat/completions", AppController, :preflight
+    options "/v1/responses", AppController, :preflight
 
     get "/", GuideController, :index
     get "/:version", GuideController, :show

@@ -37,18 +37,12 @@ defmodule Corpus.AppProxy.Store do
     GenServer.call(server, {:check_budget, device_id, ip})
   end
 
-  def record_usage(
-        device_id,
-        ip,
-        input_tokens,
-        cached_input_tokens,
-        output_tokens,
-        server \\ __MODULE__
-      ) do
-    GenServer.call(
-      server,
-      {:record_usage, device_id, ip, input_tokens, cached_input_tokens, output_tokens}
-    )
+  @doc """
+  Adds one request's tokens and cost to today's device, network, and global totals.
+  `usage` has `input_tokens`, `cached_input_tokens`, `output_tokens`, and `cost_nanodollars`.
+  """
+  def record_usage(device_id, ip, usage, server \\ __MODULE__) do
+    GenServer.call(server, {:record_usage, device_id, ip, usage})
   end
 
   def get_usage(device_id, server \\ __MODULE__) do
@@ -201,13 +195,15 @@ defmodule Corpus.AppProxy.Store do
     {:reply, reply, state}
   end
 
-  def handle_call(
-        {:record_usage, device_id, ip, input_tokens, cached_input_tokens, output_tokens},
-        _from,
-        %{conn: conn} = state
-      ) do
+  def handle_call({:record_usage, device_id, ip, usage}, _from, %{conn: conn} = state) do
     day = today_iso()
-    cost = Config.cost_nanodollars(input_tokens, cached_input_tokens, output_tokens)
+
+    %{
+      input_tokens: input_tokens,
+      cached_input_tokens: cached_input_tokens,
+      output_tokens: output_tokens,
+      cost_nanodollars: cost
+    } = usage
 
     upsert_usage!(
       conn,

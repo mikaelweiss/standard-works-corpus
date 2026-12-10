@@ -3,10 +3,10 @@ defmodule CorpusWeb.ChatProxyController do
 
   use CorpusWeb, :controller
 
-  alias Corpus.AppProxy.{Config, Fireworks, Policy, RateLimit, Store}
+  alias Corpus.AppProxy.{Config, OpenRouter, Policy, RateLimit, Store}
   alias CorpusWeb.{AppController, CacheControl, SqlController}
 
-  def completions(conn, _params) do
+  def responses(conn, _params) do
     conn = CacheControl.no_store(conn)
     client_ip = SqlController.client(conn)
 
@@ -17,17 +17,10 @@ defmodule CorpusWeb.ChatProxyController do
          {:ok, sanitized} <- Policy.sanitize_request(payload),
          {:ok, _usage} <- check_budget(device_id, client_ip) do
       case RateLimit.run(device_id, fn ->
-             Fireworks.stream_chat(conn, sanitized)
+             OpenRouter.stream_response(conn, sanitized)
            end) do
         {:ok, {:ok, conn, usage}} ->
-          {:ok, _updated} =
-            Store.record_usage(
-              device_id,
-              client_ip,
-              usage.input_tokens,
-              usage.cached_input_tokens,
-              usage.output_tokens
-            )
+          {:ok, _updated} = Store.record_usage(device_id, client_ip, usage)
 
           conn
 
