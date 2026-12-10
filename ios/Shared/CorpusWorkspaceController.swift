@@ -116,12 +116,17 @@ final class CorpusWorkspaceController {
                 }
             )
             configuration = updatedConfig
-            if workspace.activeSession?.conversation.isEmpty ?? true {
-                workspace = updatedConfig.makeWorkspace()
-                await workspace.load()
-                if workspace.activeSession == nil {
-                    await workspace.perform(.newSession())
-                }
+            // Sessions keep the tools they started with, so rebuild and reopen the chat that was open.
+            let open = workspace.activeSession
+            guard open?.isGenerating != true else { return }
+            let reopen = open.flatMap { $0.conversation.isEmpty ? nil : $0.conversation.id }
+            workspace = updatedConfig.makeWorkspace()
+            await workspace.load()
+            if let reopen {
+                await workspace.perform(.selectSession(reopen))
+            }
+            if workspace.activeSession == nil {
+                await workspace.perform(.newSession())
             }
         } catch {
             // Keep chatting available; retry on next foreground activation.
