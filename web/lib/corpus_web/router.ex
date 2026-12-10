@@ -34,6 +34,10 @@ defmodule CorpusWeb.Router do
     post "/v1/responses", ChatProxyController, :responses
     options "/v1/app/*path", AppController, :preflight
     options "/v1/responses", AppController, :preflight
+    get "/v1/shares/chats/:id", ShareController, :chat_access
+    put "/v1/shares/chats/:id", ShareController, :put_chat
+    delete "/v1/shares/chats/:id", ShareController, :delete_chat
+    put "/v1/shares/artifacts/:id", ShareController, :put_artifact
 
     get "/", GuideController, :index
     get "/:version", GuideController, :show
@@ -50,6 +54,7 @@ defmodule CorpusWeb.Router do
     live "/read", ReadLive
     live "/read/:edition/:book/:chapter", ChapterLive
     live "/entities/:id", EntityLive
+    get "/share/:id", ShareController, :show
 
     live_session :data, session: {CorpusWeb.DataLive, :session, []} do
       live "/data", DataLive, :table

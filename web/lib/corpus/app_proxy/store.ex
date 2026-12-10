@@ -49,6 +49,28 @@ defmodule Corpus.AppProxy.Store do
     GenServer.call(server, {:get_usage, device_id})
   end
 
+  @doc """
+  Saves what a device shares under one link, keeping the link's id when it shares the same
+  chat or artifact again. Returns `{:ok, id}` or `{:error, :too_many_shares}`.
+  """
+  def put_share(device_id, kind, subject, title, body, server \\ __MODULE__) do
+    GenServer.call(server, {:put_share, device_id, kind, subject, title, body})
+  end
+
+  @doc "The link id a device has for a chat or artifact, or `nil` when it isn't shared."
+  def share_id(device_id, kind, subject, server \\ __MODULE__) do
+    GenServer.call(server, {:share_id, device_id, kind, subject})
+  end
+
+  def delete_share(device_id, kind, subject, server \\ __MODULE__) do
+    GenServer.call(server, {:delete_share, device_id, kind, subject})
+  end
+
+  @doc "The shared content behind a link id: `%{kind, title, body, updated_at}` or `nil`."
+  def get_share(id, server \\ __MODULE__) when is_binary(id) do
+    GenServer.call(server, {:get_share, id})
+  end
+
   @impl true
   def init(opts) do
     path = Keyword.get_lazy(opts, :db_path, &Config.db_path/0)
@@ -233,6 +255,96 @@ defmodule Corpus.AppProxy.Store do
     {:reply, {:ok, format_usage(device_usage, Config.daily_budget_nanodollars())}, state}
   end
 
+  def handle_call(
+        {:put_share, device_id, kind, subject, title, body},
+        _from,
+        %{conn: conn} = state
+      ) do
+    now = System.system_time(:second)
+
+    reply =
+      case query_one!(
+             conn,
+             "SELECT id FROM shares WHERE device_id = ?1 AND kind = ?2 AND subject = ?3",
+             [
+               device_id,
+               kind,
+               subject
+             ]
+           ) do
+        [id] ->
+          exec!(conn, "UPDATE shares SET title = ?2, body = ?3, updated_at = ?4 WHERE id = ?1", [
+            id,
+            title,
+            body,
+            now
+          ])
+
+          {:ok, id}
+
+        nil ->
+          [count] =
+            query_one!(conn, "SELECT COUNT(*) FROM shares WHERE device_id = ?1", [device_id])
+
+          if count >= Config.max_shares_per_device() do
+            {:error, :too_many_shares}
+          else
+            id = :crypto.strong_rand_bytes(12) |> Base.url_encode64(padding: false)
+
+            exec!(
+              conn,
+              """
+              INSERT INTO shares (id, device_id, kind, subject, title, body, created_at, updated_at)
+              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+              """,
+              [id, device_id, kind, subject, title, body, now]
+            )
+
+            {:ok, id}
+          end
+      end
+
+    {:reply, reply, state}
+  end
+
+  def handle_call({:share_id, device_id, kind, subject}, _from, %{conn: conn} = state) do
+    row =
+      query_one!(
+        conn,
+        "SELECT id FROM shares WHERE device_id = ?1 AND kind = ?2 AND subject = ?3",
+        [
+          device_id,
+          kind,
+          subject
+        ]
+      )
+
+    {:reply, row && hd(row), state}
+  end
+
+  def handle_call({:delete_share, device_id, kind, subject}, _from, %{conn: conn} = state) do
+    exec!(conn, "DELETE FROM shares WHERE device_id = ?1 AND kind = ?2 AND subject = ?3", [
+      device_id,
+      kind,
+      subject
+    ])
+
+    {:reply, :ok, state}
+  end
+
+  def handle_call({:get_share, id}, _from, %{conn: conn} = state) do
+    reply =
+      case query_one!(conn, "SELECT kind, title, body, updated_at FROM shares WHERE id = ?1", [id]) do
+        [kind, title, body, updated_at] ->
+          %{kind: kind, title: title, body: body, updated_at: updated_at}
+
+        nil ->
+          nil
+      end
+
+    {:reply, reply, state}
+  end
+
   def handle_call({:get_usage, device_id}, _from, %{conn: conn} = state) do
     day = today_iso()
     device_usage = fetch_usage(conn, day, "device", device_id)
@@ -261,6 +373,21 @@ defmodule Corpus.AppProxy.Store do
       CREATE TABLE IF NOT EXISTS challenges (
         nonce TEXT PRIMARY KEY,
         expires_at INTEGER NOT NULL
+      );
+      """)
+
+    :ok =
+      Sqlite3.execute(conn, """
+      CREATE TABLE IF NOT EXISTS shares (
+        id TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (device_id, kind, subject)
       );
       """)
 

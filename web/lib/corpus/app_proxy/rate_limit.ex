@@ -30,6 +30,13 @@ defmodule Corpus.AppProxy.RateLimit do
     end
   end
 
+  def share(device_id) do
+    case hit("share:" <> device_id, :timer.minutes(1), Config.shares_per_minute()) do
+      {:allow, _count} -> :ok
+      {:deny, ms} -> {:deny, "Too many shares. Try again in #{div(ms, 1000) + 1} seconds."}
+    end
+  end
+
   defp per_minute(device_id) do
     case hit("chat:" <> device_id, :timer.minutes(1), Config.requests_per_minute()) do
       {:allow, _count} ->

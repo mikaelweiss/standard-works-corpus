@@ -56,6 +56,8 @@ defmodule Corpus.AppProxy.Config do
   def max_output_tokens, do: Keyword.get(proxy_config(), :max_output_tokens, 16_000)
   def max_input_items, do: Keyword.get(proxy_config(), :max_input_items, 200)
   def max_body_bytes, do: Keyword.get(proxy_config(), :max_body_bytes, 393_216)
+  def max_shares_per_device, do: Keyword.get(proxy_config(), :max_shares_per_device, 500)
+  def shares_per_minute, do: Keyword.get(proxy_config(), :shares_per_minute, 20)
   def token_ttl_seconds, do: Keyword.get(proxy_config(), :token_ttl_seconds, 3_600)
 
   def db_path do
