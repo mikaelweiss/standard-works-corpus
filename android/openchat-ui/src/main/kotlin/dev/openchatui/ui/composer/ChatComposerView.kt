@@ -1,5 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.openchatui.ui.composer
 
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.graphics.Color
 
 import androidx.compose.foundation.verticalScroll
@@ -272,6 +276,14 @@ internal fun ChatComposerView(
             ComposerPlusAction.Model -> screen.activeSheet = ChatSheet.Model
             ComposerPlusAction.More -> screen.activeSheet = ChatSheet.More
         }
+    }
+
+    // Hiding the keyboard with Back ends editing, so the composer collapses and the navigation bar returns.
+    val isImeVisible = WindowInsets.isImeVisible
+    var wasImeVisible by remember { mutableStateOf(isImeVisible) }
+    LaunchedEffect(isImeVisible) {
+        if (wasImeVisible && !isImeVisible && isTextFocused) focusManager.clearFocus()
+        wasImeVisible = isImeVisible
     }
 
     LaunchedEffect(screen.isComposerFocusRequested, isExpanded) {
