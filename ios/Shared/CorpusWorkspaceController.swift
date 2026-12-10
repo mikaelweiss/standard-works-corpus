@@ -8,6 +8,7 @@ import OpenChatMaps
 import OpenChatModels
 import OpenChatTransports
 import OpenChatUI
+import OpenChatVoice
 
 @MainActor
 @Observable
@@ -156,17 +157,17 @@ final class CorpusWorkspaceController {
         capabilities += registry.registerMaps()
         capabilities += registry.registerArtifacts()
         capabilities += registry.registerMCPApps()
+        registry.registerVoiceHandlers(VoiceController(configuration: .onDevice))
         if let mcpCapability {
             capabilities.append(mcpCapability)
         }
 
         let endpoint = ChatEndpoint.proxy(
             baseURL: AppConfig.chatBaseURL,
-            wireFormat: .chatCompletions,
             auth: .bearerToken { try await attestClient.validBearerToken() },
             model: AppConfig.modelID
         )
-        let transport = ChatCompletionsTransport(endpoint: endpoint, httpClient: httpClient)
+        let transport = OpenResponsesTransport(endpoint: endpoint, httpClient: httpClient)
 
         return OpenChatConfiguration(
             endpoint: endpoint,
@@ -175,11 +176,21 @@ final class CorpusWorkspaceController {
             capabilities: capabilities,
             registry: registry,
             store: store,
-            models: [ModelDescriptor(id: AppConfig.modelID, displayName: "GLM 5.3 Flash", supportsReasoning: true)],
+            models: [
+                ModelDescriptor(
+                    id: AppConfig.modelID,
+                    displayName: "Haiku 5.5",
+                    supportsReasoning: true,
+                    reasoningEfforts: [.low, .medium, .high, .xhigh, .max]
+                )
+            ],
             connectors: mcpCapability.map { [$0.connectorDescriptor] } ?? [],
-            composerOptions: .minimal,
-            messageActions: [.copy, .regenerate],
-            onOpenSettings: onOpenSettings
+            composerOptions: [.modelPicker, .dictation, .liveVoice],
+            messageActions: .full,
+            onOpenSettings: onOpenSettings,
+            sharing: CorpusSharing(attestClient: attestClient)
         )
     }
 }
+
+extension VoiceController: @retroactive VoiceInteractionProvider {}

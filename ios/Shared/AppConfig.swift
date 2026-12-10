@@ -2,7 +2,7 @@ import Foundation
 import OpenChatModels
 
 enum AppConfig {
-    static let modelID = "accounts/fireworks/models/glm-5p3-flash"
+    static let modelID = "anthropic/claude-haiku-5.5"
     static let mcpServerID = "swc"
     static let mcpDisplayName = "Standard Works Corpus"
 

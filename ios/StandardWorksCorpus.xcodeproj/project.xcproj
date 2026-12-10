@@ -87,6 +87,10 @@
           "package": "open-chat-ui",
           "product-name": "OpenChatUI",
           "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "open-chat-ui",
+          "product-name": "OpenChatVoice",
+          "build-phase": { "build-phase": "frameworks" },
         },
       ],
       "build-settings": {
@@ -149,6 +153,10 @@
         }, {
           "package": "open-chat-ui",
           "product-name": "OpenChatUI",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "open-chat-ui",
+          "product-name": "OpenChatVoice",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

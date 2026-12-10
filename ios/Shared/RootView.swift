@@ -19,7 +19,7 @@ struct RootView: View {
                 ChatWorkspaceView(
                     workspace: controller.workspace,
                     configuration: controller.configuration,
-                    options: [.sidebar]
+                    options: [.sidebar, .projects, .bottomBar]
                 )
                 .id(ObjectIdentifier(controller.workspace))
                 .sheet(isPresented: $controller.isSettingsPresented) {
@@ -27,6 +27,8 @@ struct RootView: View {
                         gateState: controller.gateState,
                         attestClient: controller.attestClient
                     )
+                    .openChatEnvironment(controller.configuration)
+                    .presentationDetents([.medium, .large])
                 }
             }
         }
