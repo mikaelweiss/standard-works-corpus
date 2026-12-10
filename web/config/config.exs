@@ -19,7 +19,7 @@ config :corpus, CorpusWeb.Endpoint,
   live_view: [signing_salt: "Rz4q8kVn"]
 
 config :esbuild,
-  version: "0.25.4",
+  version: "0.28.2",
   corpus: [
     args:
       ~w(js/app.js js/share.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
@@ -28,7 +28,7 @@ config :esbuild,
   ]
 
 config :tailwind,
-  version: "4.3.0",
+  version: "4.3.5",
   corpus: [
     args: ~w(
       --input=assets/css/app.css
