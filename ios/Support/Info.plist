@@ -4,6 +4,8 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Take photos to add to your chats and projects.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Dictate messages and talk in voice mode.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
