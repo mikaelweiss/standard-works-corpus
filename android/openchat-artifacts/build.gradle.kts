@@ -29,6 +29,7 @@ kotlin {
 
 dependencies {
     api(project(":openchat-ui"))
+    implementation(libs.activity.compose)
     implementation(libs.compose.material.icons.extended)
 
     testImplementation(platform(libs.junit.bom))

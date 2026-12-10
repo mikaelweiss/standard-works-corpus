@@ -27,6 +27,9 @@ internal suspend fun ensureMicrophone(context: Context, permissions: RuntimePerm
     throw ChatError(ChatError.Kind.PermissionDenied, "Microphone permission was not granted")
 }
 
+/** Maps the recognizer's RMS reading, from about -2 dB in silence to 10 dB for speech, to 0...1. */
+internal fun rmsLevel(rmsdB: Float): Double = ((rmsdB + 2.0) / 12.0).coerceIn(0.0, 1.0)
+
 /**
  * On-device dictation with `android.speech.SpeechRecognizer`. It listens to the microphone itself,
  * so [VoiceController] calls [startListening] and [stopListening] instead of recording a file.
@@ -47,7 +50,12 @@ public class AndroidSpeechToTextProvider(
     private class Session {
         val finished = CompletableDeferred<Result<String>>()
         var latest: String = ""
+
+        @Volatile var level: Double = 0.0
     }
+
+    override val inputLevel: Double
+        get() = session?.level ?: 0.0
 
     /** This provider listens live; transcribing a recorded file isn't supported. */
     override suspend fun transcribe(audio: AudioInput, options: TranscriptionOptions): Transcription =
@@ -102,11 +110,15 @@ public class AndroidSpeechToTextProvider(
 
         override fun onBeginningOfSpeech() = Unit
 
-        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onRmsChanged(rmsdB: Float) {
+            session.level = rmsLevel(rmsdB)
+        }
 
         override fun onBufferReceived(buffer: ByteArray?) = Unit
 
-        override fun onEndOfSpeech() = Unit
+        override fun onEndOfSpeech() {
+            session.level = 0.0
+        }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
 

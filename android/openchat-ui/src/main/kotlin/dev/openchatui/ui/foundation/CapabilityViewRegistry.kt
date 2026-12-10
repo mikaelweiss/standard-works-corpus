@@ -69,6 +69,15 @@ public interface CapabilityViewContext {
 
     public fun copyToClipboard(text: String)
 
+    /** Whether [artifactShareLink] can make links, so the share sheet offers them. */
+    public val sharesLinks: Boolean get() = false
+
+    /** Saves a new title for an artifact in this conversation. */
+    public fun renameArtifact(artifactId: String, title: String) {}
+
+    /** A link to [artifact] that always shows its latest version, or `null` when the app has no sharing service. */
+    public suspend fun artifactShareLink(artifact: ArtifactItem): String? = null
+
     public fun share(item: CapabilityShareItem)
 
     /** Stores small per-card UI state (quiz answers, servings) for this conversation. */
@@ -109,6 +118,9 @@ public interface VoiceInteractionProvider {
     public suspend fun readAloud(text: String, messageId: String?)
 
     public fun stopSpeaking()
+
+    /** Microphone loudness from 0 to 1 while recording, for the level meter and voice mode. */
+    public val inputLevel: Double get() = 0.0
 }
 
 /** Renderers for the artifact kinds an artifacts module provides. `:openchat-ui` never links a web view; it only calls these. */

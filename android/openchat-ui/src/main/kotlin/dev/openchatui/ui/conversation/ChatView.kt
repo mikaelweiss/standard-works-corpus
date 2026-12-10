@@ -1,5 +1,9 @@
 package dev.openchatui.ui.conversation
 
+import androidx.compose.ui.zIndex
+
+import androidx.compose.runtime.DisposableEffect
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -149,7 +153,16 @@ private fun ChatViewContent(
         if (shellChrome == null) session.send(ChatSessionCommand.ResumeIfNeeded)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        // The microphone stops when the app leaves the screen, so voice mode ends with it.
+        screen.voiceMode?.let { screen.endedVoiceChatMillis = it.end() }
+        screen.voiceMode = null
         if (shellChrome == null) session.send(ChatSessionCommand.Detach)
+    }
+    DisposableEffect(screen) {
+        onDispose {
+            screen.voiceMode?.end()
+            screen.voiceMode = null
+        }
     }
 
     LaunchedEffect(screen.notice) {
@@ -174,13 +187,12 @@ private fun ChatViewContent(
     val isEmpty = conversation.items.none { it !is ReasoningItem || it.hasVisibleContent } && !isGenerating
     val showsShellBottomBar = ShellBottomBarRules.showsBottomBar(
         hasBottomBar = shellChrome?.bottomBar != null,
-        isEmpty = isEmpty,
-        isIncognito = conversation.isIncognito,
         draft = draft,
         hasDraftAttachments = screen.draftAttachments.isNotEmpty(),
         isDrawerOpen = screen.drawer != null,
         isComposerFocused = screen.isComposerFocused,
         isFindActive = screen.isFindActive,
+        isVoiceModeActive = screen.voiceMode != null,
     )
     val canUseProjects = shellChrome != null && shellChrome.options.projects && !conversation.isIncognito
 
@@ -191,11 +203,18 @@ private fun ChatViewContent(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = { ChatTopBar(session, screen, shellChrome, configuration.sharing != null) },
         bottomBar = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val endedVoiceChat = screen.endedVoiceChatMillis
+                AnimatedVisibility(endedVoiceChat != null && screen.voiceMode == null, enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut()) {
+                    val reply = conversation.messages.lastOrNull { it.role == dev.openchatui.models.MessageRole.Assistant }
+                    dev.openchatui.ui.composer.VoiceChatEndedPill(endedVoiceChat ?: 0L, reply?.feedback) { feedback ->
+                        if (reply != null) session.send(ChatSessionCommand.SetFeedback(reply.id, feedback))
+                    }
+                }
                 AnimatedVisibility(screen.notice != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                     NoticeBanner(screen.notice.orEmpty(), onDismiss = { screen.notice = null }, modifier = Modifier.padding(horizontal = 16.dp))
                 }
-                Column {
+                Column(Modifier.background(theme.canvasColor)) {
                     if (screen.isFindActive) {
                         FindInSessionBar(screen, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp))
                     } else {
@@ -205,17 +224,27 @@ private fun ChatViewContent(
                     AnimatedVisibility(showsShellBottomBar && bar != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                         bar?.invoke()
                     }
-                    // Keeps controls above the navigation bar and the keyboard. Drawers extend their color into it.
-                    val insetColor = when (screen.drawer) {
-                        ComposerDrawer.Camera -> theme.codeBackgroundColor
-                        ComposerDrawer.Photos -> theme.surfaceColor
-                        null -> Color.Transparent
+                    // Keeps controls above the system bar and the keyboard. The navigation bar pads itself, so it needs none.
+                    // Drawers extend their color into it.
+                    if (!(showsShellBottomBar && bar != null)) {
+                        val insetColor = when (screen.drawer) {
+                            ComposerDrawer.Camera -> theme.codeBackgroundColor
+                            ComposerDrawer.Photos -> theme.surfaceColor
+                            null -> theme.canvasColor
+                        }
+                        Spacer(Modifier.fillMaxWidth().background(insetColor).windowInsetsBottomHeight(WindowInsets.navigationBars.union(WindowInsets.ime)))
                     }
-                    Spacer(Modifier.fillMaxWidth().background(insetColor).windowInsetsBottomHeight(WindowInsets.navigationBars.union(WindowInsets.ime)))
                 }
             }
         },
     ) { padding ->
+        if (screen.voiceMode?.isMicMuted == true) {
+            Box(Modifier.fillMaxWidth().padding(padding).padding(top = 6.dp).zIndex(1f), contentAlignment = Alignment.TopCenter) {
+                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.material3.MaterialTheme.colorScheme.errorContainer) {
+                    Text("Microphone off", style = androidx.compose.material3.MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+            }
+        }
         if (isEmpty) {
             EmptyState(greetingTime, Modifier.padding(padding))
         } else {
@@ -227,7 +256,10 @@ private fun ChatViewContent(
                     exit = fadeOut() + scaleOut(targetScale = 0.8f),
                     modifier = Modifier.align(Alignment.BottomCenter).padding(padding).padding(bottom = 10.dp),
                 ) {
-                    FloatingCircleButton(OpenChatIcons.ArrowDown, "Scroll to bottom", { screen.scrollTarget = ChatScreenState.BOTTOM_ID }, size = 40.dp)
+                    androidx.compose.material3.SmallFloatingActionButton(
+                        onClick = { screen.scrollTarget = ChatScreenState.BOTTOM_ID },
+                        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) { androidx.compose.material3.Icon(OpenChatIcons.ArrowDown, contentDescription = "Scroll to bottom") }
                 }
             }
         }
@@ -258,12 +290,9 @@ private fun ChatViewContent(
     }
 
     if (screen.isRenaming) {
-        RenameDialog(
-            initial = screen.renameText,
-            onSave = { title ->
-                shellChrome?.workspace?.send(ChatWorkspaceCommand.RenameSession(conversation.id, title))
-                screen.isRenaming = false
-            },
+        dev.openchatui.ui.workspace.RenameChatDialog(
+            screen.renameText,
+            onRename = { title -> shellChrome?.workspace?.send(ChatWorkspaceCommand.RenameSession(conversation.id, title)) },
             onDismiss = { screen.isRenaming = false },
         )
     }
@@ -312,6 +341,7 @@ private fun assignProject(projectId: UUID?, session: ChatSession, workspace: Cha
 private fun FullScreenArtifact(artifact: ArtifactItem, configuration: OpenChatConfiguration, context: ChatCapabilityContext, dismiss: () -> Unit) {
     val theme = LocalChatTheme.current
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        dev.openchatui.ui.foundation.DialogSystemBars(theme.canvasColor)
         Box(Modifier.fillMaxSize().background(theme.canvasColor)) {
             val renderer = configuration.registry.fullScreenArtifactRenderer
             if (renderer != null) {
@@ -324,38 +354,14 @@ private fun FullScreenArtifact(artifact: ArtifactItem, configuration: OpenChatCo
 }
 
 @Composable
-private fun RenameDialog(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    val theme = LocalChatTheme.current
-    var text by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = theme.elevatedSurfaceColor,
-        title = { Text("Rename chat", style = theme.headlineStyle) },
-        text = { ThemedTextField(text, { text = it }, "Title", Modifier.fillMaxWidth()) },
-        confirmButton = {
-            TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) {
-                Text("Save", style = theme.bodyStyle.copy(fontWeight = FontWeight.SemiBold))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", style = theme.bodyStyle.copy(color = theme.secondaryTextColor)) }
-        },
-    )
-}
-
-@Composable
 internal fun ConfirmDeleteDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
-    val theme = LocalChatTheme.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = theme.elevatedSurfaceColor,
-        title = { Text("Delete this chat?", style = theme.headlineStyle) },
-        text = { Text("This can't be undone.", style = theme.captionStyle) },
+        title = { Text("Delete this chat?") },
+        text = { Text("This can't be undone.") },
         confirmButton = {
-            TextButton(onClick = onDelete) { Text("Delete", style = theme.bodyStyle.copy(color = theme.destructiveColor, fontWeight = FontWeight.SemiBold)) }
+            TextButton(onClick = onDelete) { Text("Delete", color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", style = theme.bodyStyle.copy(color = theme.secondaryTextColor)) }
-        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

@@ -52,6 +52,9 @@ public sealed interface ChatSessionCommand {
 
     public data class SetFeedback(val messageId: String, val feedback: MessageFeedback?) : ChatSessionCommand
 
+    /** Changes an artifact's title. Blank titles and unknown IDs are ignored. */
+    public data class RenameArtifact(val id: String, val title: String) : ChatSessionCommand
+
     public data class SetModel(val model: String) : ChatSessionCommand
 
     public data class SetReasoningEffort(val effort: ReasoningEffort?) : ChatSessionCommand

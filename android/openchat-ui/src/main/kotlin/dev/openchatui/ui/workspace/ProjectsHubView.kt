@@ -1,5 +1,16 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package dev.openchatui.ui.workspace
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.activity.compose.BackHandler
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -53,7 +64,6 @@ import dev.openchatui.ui.foundation.LocalChatTheme
 import dev.openchatui.ui.foundation.OpenChatConfiguration
 import dev.openchatui.ui.foundation.OpenChatIcons
 import dev.openchatui.ui.foundation.OpenChatSheet
-import dev.openchatui.ui.foundation.SheetDivider
 import dev.openchatui.ui.foundation.SheetPrimaryButton
 import dev.openchatui.ui.foundation.SheetRow
 import dev.openchatui.ui.foundation.SheetScaffold
@@ -80,8 +90,13 @@ private val log = OpenChatLog("UI.Projects")
 
 /** Projects: Pinned and All projects, an Active/Archived filter, and "New project". Opens a project in place. */
 @Composable
-internal fun ProjectsHubView(workspace: ChatWorkspace, configuration: OpenChatConfiguration, onOpenChat: () -> Unit) {
-    val theme = LocalChatTheme.current
+internal fun ProjectsHubView(
+    workspace: ChatWorkspace,
+    configuration: OpenChatConfiguration,
+    onOpenChat: () -> Unit,
+    openSidebar: (() -> Unit)? = null,
+    bottomBar: (@Composable () -> Unit)? = null,
+) {
     val projects by workspace.projects.collectAsState()
     var showsArchived by rememberSaveable { mutableStateOf(false) }
     var isCreating by remember { mutableStateOf(false) }
@@ -96,17 +111,14 @@ internal fun ProjectsHubView(workspace: ChatWorkspace, configuration: OpenChatCo
     val archived = projects.filter { it.isArchived }.sortedByDescending { it.updatedAt }
     val active = projects.filter { !it.isArchived }.sortedByDescending { it.updatedAt }
     val pinned = projects.filter { it.isPinned && !it.isArchived }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (showsArchived) "Archived projects" else "Projects", style = theme.headlineStyle, modifier = Modifier.weight(1f))
+    TabScaffold(
+        title = if (showsArchived) "Archived projects" else "Projects",
+        openSidebar = openSidebar,
+        bottomBar = bottomBar,
+        actions = {
             Box {
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(theme.hairlineColor).button("Filter projects") { filterOpen = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(OpenChatIcons.Filter, null, tint = theme.primaryTextColor, modifier = Modifier.size(18.dp))
-                }
-                DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }, containerColor = theme.elevatedSurfaceColor) {
+                IconButton(onClick = { filterOpen = true }) { Icon(OpenChatIcons.Filter, contentDescription = "Filter projects") }
+                DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
                     MenuItem("Active", if (!showsArchived) OpenChatIcons.Check else OpenChatIcons.Folder, onClick = {
                         showsArchived = false
                         filterOpen = false
@@ -117,14 +129,23 @@ internal fun ProjectsHubView(workspace: ChatWorkspace, configuration: OpenChatCo
                     })
                 }
             }
-        }
-        SheetPrimaryButton("New project", icon = OpenChatIcons.Add, onClick = { isCreating = true })
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                text = { Text("New project") },
+                icon = { Icon(OpenChatIcons.Add, contentDescription = null) },
+                onClick = { isCreating = true },
+            )
+        },
+    ) { padding, _ ->
         val open: (ChatProject) -> Unit = { openProjectId = it.id.toString() }
-        if (showsArchived) {
-            ProjectSection(workspace, "Archived", archived, "No archived projects.", open)
-        } else {
-            if (pinned.isNotEmpty()) ProjectSection(workspace, "Pinned", pinned, null, open)
-            ProjectSection(workspace, "All projects", active, "Projects keep related chats, files, and instructions together.", open)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(bottom = 88.dp)) {
+            if (showsArchived) {
+                ProjectSection(workspace, "Archived", archived, "No archived projects.", open)
+            } else {
+                if (pinned.isNotEmpty()) ProjectSection(workspace, "Pinned", pinned, null, open)
+                ProjectSection(workspace, "All projects", active, "Projects keep related chats, files, and instructions together.", open)
+            }
         }
     }
 
@@ -147,7 +168,6 @@ private fun ProjectSection(workspace: ChatWorkspace, title: String, projects: Li
     }
     SheetSection(title = title) {
         projects.forEachIndexed { index, project ->
-            if (index > 0) SheetDivider()
             val count = conversations.count { it.projectId == project.id }
             var menuOpen by remember { mutableStateOf(false) }
             Box {
@@ -157,7 +177,7 @@ private fun ProjectSection(workspace: ChatWorkspace, title: String, projects: Li
                     subtitle = if (count == 1) "1 chat" else "$count chats",
                     modifier = Modifier.combinedClickable(role = Role.Button, onLongClick = { menuOpen = true }) { onOpen(project) },
                 ) { DisclosureChevron() }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = LocalChatTheme.current.elevatedSurfaceColor) {
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     MenuItem(if (project.isPinned) "Unpin" else "Pin", OpenChatIcons.Pin, onClick = {
                         menuOpen = false
                         workspace.send(ChatWorkspaceCommand.UpdateProject(project.copy(isPinned = !project.isPinned)))
@@ -242,44 +262,51 @@ internal fun ProjectDetailView(
         if (uris.isNotEmpty()) scope.launch { add(AttachmentLoader.load(context, uris, imageNamePrefix = "Photo")) }
     }
 
-    SheetScaffold(project?.name ?: "Project", onBack, isPushed = true) {
+    BackHandler(onBack = onBack)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(project?.name ?: "Project", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(OpenChatIcons.Back, contentDescription = "Back") } },
+            )
+        },
+    ) { padding ->
+      Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (project == null) {
             SheetSection { SheetRow(title = "This project was deleted.") }
-            return@SheetScaffold
+            return@Column
         }
 
         SheetSection(title = "Instructions", footer = "Added to every chat in this project.") {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (isEditingInstructions) {
-                    ThemedTextField(
+                    OutlinedTextField(
                         instructionsDraft,
                         { instructionsDraft = it },
-                        "How should ${brand.assistantName} work in this project?",
-                        Modifier.fillMaxWidth(),
+                        placeholder = { Text("How should ${brand.assistantName} work in this project?") },
                         minLines = 3,
                         maxLines = 12,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Row {
-                        Text("Cancel", style = theme.bodyStyle.copy(color = theme.secondaryTextColor, fontWeight = FontWeight.SemiBold), modifier = Modifier.clip(RoundedCornerShape(6.dp)).button(null) { isEditingInstructions = false })
-                        Spacer(Modifier.weight(1f))
-                        Text("Save", style = theme.bodyStyle.copy(color = theme.accentColor, fontWeight = FontWeight.SemiBold), modifier = Modifier.clip(RoundedCornerShape(6.dp)).button(null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { isEditingInstructions = false }) { Text("Cancel") }
+                        TextButton(onClick = {
                             workspace.send(ChatWorkspaceCommand.UpdateProject(project.copy(instructions = instructionsDraft.trim())))
                             isEditingInstructions = false
-                        })
+                        }) { Text("Save") }
                     }
                 } else {
                     Text(
                         project.instructions.ifEmpty { "No instructions yet." },
-                        style = theme.bodyStyle.copy(color = if (project.instructions.isEmpty()) theme.mutedTextColor else theme.primaryTextColor),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (project.instructions.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
-                    Text(
-                        if (project.instructions.isEmpty()) "Add instructions" else "Edit instructions",
-                        style = theme.captionStyle.copy(color = theme.accentColor, fontWeight = FontWeight.SemiBold),
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).button(null) {
-                            instructionsDraft = project.instructions
-                            isEditingInstructions = true
-                        },
-                    )
+                    TextButton(onClick = {
+                        instructionsDraft = project.instructions
+                        isEditingInstructions = true
+                    }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text(if (project.instructions.isEmpty()) "Add instructions" else "Edit instructions")
+                    }
                 }
             }
         }
@@ -289,20 +316,13 @@ internal fun ProjectDetailView(
         } else {
             SheetSection(title = "Files", footer = errorText) {
                 files.forEachIndexed { index, file ->
-                    if (index > 0) SheetDivider()
                     SheetRow(title = file.filename, icon = if (file.kind == ChatAttachment.Kind.Image) OpenChatIcons.Image else OpenChatIcons.Document) {
-                        Icon(
-                            OpenChatIcons.Delete,
-                            null,
-                            tint = theme.mutedTextColor,
-                            modifier = Modifier.size(20.dp).clip(CircleShape).button("Remove ${file.filename}") { remove(file) },
-                        )
+                        IconButton(onClick = { remove(file) }) { Icon(OpenChatIcons.Delete, contentDescription = "Remove ${file.filename}") }
                     }
                 }
-                if (files.isNotEmpty()) SheetDivider()
                 Box {
                     SheetRow(title = "Add files", icon = OpenChatIcons.Add, onClick = { addMenuOpen = true })
-                    DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }, containerColor = theme.elevatedSurfaceColor) {
+                    DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
                         MenuItem("Take photo", OpenChatIcons.Camera, onClick = {
                             addMenuOpen = false
                             isTakingPhoto = true
@@ -340,7 +360,6 @@ internal fun ProjectDetailView(
                 onOpenChat()
             })
             for (conversation in chats) {
-                SheetDivider()
                 SheetRow(
                     title = conversation.title,
                     icon = OpenChatIcons.Chat,
@@ -352,6 +371,7 @@ internal fun ProjectDetailView(
                 ) { DisclosureChevron() }
             }
         }
+      }
     }
 
     if (isTakingPhoto) {

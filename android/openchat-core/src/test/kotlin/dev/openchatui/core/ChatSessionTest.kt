@@ -1,6 +1,9 @@
 package dev.openchatui.core
 
 import dev.openchatui.models.ApprovalDecision
+import dev.openchatui.models.ArtifactItem
+import dev.openchatui.models.ArtifactKind
+import dev.openchatui.models.ArtifactStorage
 import dev.openchatui.models.ApprovalPolicy
 import dev.openchatui.models.ChatConversation
 import dev.openchatui.models.ChatError
@@ -474,6 +477,17 @@ class ChatSessionTest {
         assertEquals("other-model", session.configuration.value.model)
         assertEquals("other-model", session.current.modelId)
         assertEquals(ReasoningEffort.High, session.configuration.value.reasoningEffort)
+    }
+
+    @Test
+    fun `renaming an artifact saves its trimmed title and ignores blank ones`() = runTest {
+        val store = InMemoryConversationStore()
+        val artifact = ArtifactItem(kind = ArtifactKind.Artifact, title = "Draft", mimeType = "text/markdown", storage = ArtifactStorage.Inline("# Hi"))
+        val (session, _) = makeSession(emptyList(), store = store, conversation = ChatConversation(items = listOf(artifact)))
+        session.perform(ChatSessionCommand.RenameArtifact(artifact.id, "  Trip plan "))
+        session.perform(ChatSessionCommand.RenameArtifact(artifact.id, "   "))
+        assertEquals("Trip plan", (session.current.items.single() as ArtifactItem).title)
+        assertEquals("Trip plan", (store.loadConversations().single().items.single() as? ArtifactItem)?.title)
     }
 
     @Test

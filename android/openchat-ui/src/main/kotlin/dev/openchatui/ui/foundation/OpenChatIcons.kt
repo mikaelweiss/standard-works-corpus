@@ -1,12 +1,18 @@
 package dev.openchatui.ui.foundation
 
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AttachFile
@@ -125,9 +131,15 @@ public object OpenChatIcons {
     public val ThumbUpFilled: ImageVector get() = Icons.Filled.ThumbUp
     public val ThumbDown: ImageVector get() = Icons.Outlined.ThumbDown
     public val ThumbDownFilled: ImageVector get() = Icons.Filled.ThumbDown
+    public val MicOff: ImageVector get() = Icons.Outlined.MicOff
+    public val Speaker: ImageVector get() = Icons.AutoMirrored.Outlined.VolumeUp
+    public val SpeakerOff: ImageVector get() = Icons.AutoMirrored.Outlined.VolumeOff
     public val ArrowDown: ImageVector get() = Icons.Filled.ArrowDownward
     public val ChevronRight: ImageVector get() = Icons.AutoMirrored.Filled.KeyboardArrowRight
     public val ChevronLeft: ImageVector get() = Icons.AutoMirrored.Filled.KeyboardArrowLeft
+    public val Back: ImageVector get() = Icons.AutoMirrored.Filled.ArrowBack
+    public val Menu: ImageVector get() = Icons.Filled.Menu
+    public val MoreVert: ImageVector get() = Icons.Filled.MoreVert
     public val ChevronDown: ImageVector get() = Icons.Filled.KeyboardArrowDown
     public val ChevronUp: ImageVector get() = Icons.Filled.KeyboardArrowUp
     public val Minus: ImageVector get() = Icons.Filled.Remove

@@ -254,6 +254,8 @@ public data class ToolCallItem(
     val capabilityId: String? = null,
     /** Plain-language description of what the call will do, shown on approval cards. */
     val approvalSummary: String? = null,
+    /** The capability's readable name for the tool, such as "Read Scripture Passage". */
+    val displayTitle: String? = null,
 ) : ChatItem {
     public val arguments: JsonValue?
         get() = parseJsonValue(argumentsJson)

@@ -1,5 +1,12 @@
 package dev.openchatui.ui.sheets
 
+import dev.openchatui.ui.foundation.OpenChatClipboard
+import dev.openchatui.ui.foundation.LocalChatBrand
+import dev.openchatui.ui.foundation.ConnectorAccess
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +33,6 @@ import dev.openchatui.ui.foundation.OpenChatConfiguration
 import dev.openchatui.ui.foundation.OpenChatIcons
 import dev.openchatui.ui.foundation.SegmentedPicker
 import dev.openchatui.ui.foundation.SelectionCheckmark
-import dev.openchatui.ui.foundation.SheetDivider
 import dev.openchatui.ui.foundation.SheetPrimaryButton
 import dev.openchatui.ui.foundation.SheetRow
 import dev.openchatui.ui.foundation.SheetScaffold
@@ -55,11 +61,58 @@ public object ConnectorPolicyText {
         ApprovalPolicy.AlwaysAllow -> "Always"
     }
 
-    /** The person's choice, else the matching capability's default, else Ask. */
-    public fun currentPolicy(connector: ConnectorDescriptor, configuration: OpenChatConfiguration): ApprovalPolicy =
-        configuration.preferences.policy(connector.id)
+    /** Tool-level wording: "Blocked", "Needs approval", "Always allow". */
+    public fun toolTitle(policy: ApprovalPolicy): String = when (policy) {
+        ApprovalPolicy.Never -> "Blocked"
+        ApprovalPolicy.Ask -> "Needs approval"
+        ApprovalPolicy.AlwaysAllow -> "Always allow"
+    }
+
+    public fun toolValue(policy: ApprovalPolicy): String = when (policy) {
+        ApprovalPolicy.Never -> "Blocked"
+        ApprovalPolicy.Ask -> "Ask"
+        ApprovalPolicy.AlwaysAllow -> "Always"
+    }
+
+    public fun toolSummary(policy: ApprovalPolicy, assistantName: String): String = when (policy) {
+        ApprovalPolicy.Never -> "$assistantName can't use this tool."
+        ApprovalPolicy.Ask -> "$assistantName asks before each use."
+        ApprovalPolicy.AlwaysAllow -> "$assistantName uses this tool without asking."
+    }
+
+    /** The person's choice for one kind of tool, else the matching capability's default, else Ask. */
+    public fun currentPolicy(connector: ConnectorDescriptor, readOnly: Boolean, configuration: OpenChatConfiguration): ApprovalPolicy {
+        val access = configuration.preferences.access(connector.id)
+        return (if (readOnly) access?.read else access?.write)
             ?: configuration.capabilities.firstOrNull { it.id == connector.id }?.defaultApprovalPolicy
             ?: ApprovalPolicy.Ask
+    }
+
+    /** Whether the connector has tools that only read, and tools that change or send data. */
+    public fun toolKinds(connector: ConnectorDescriptor, configuration: OpenChatConfiguration): Pair<Boolean, Boolean> {
+        val tools = configuration.capabilities.firstOrNull { it.id == connector.id }?.tools.orEmpty()
+        if (tools.isEmpty()) return true to true
+        return tools.any { it.isReadOnly } to tools.any { !it.isReadOnly }
+    }
+
+    /** "Read and write", "Read only", "Write only", or "Never" for the Connectors list. */
+    public fun accessSummary(connector: ConnectorDescriptor, configuration: OpenChatConfiguration): String {
+        val (reads, writes) = toolKinds(connector, configuration)
+        val canRead = reads && currentPolicy(connector, readOnly = true, configuration) != ApprovalPolicy.Never
+        val canWrite = writes && currentPolicy(connector, readOnly = false, configuration) != ApprovalPolicy.Never
+        return when {
+            canRead && canWrite -> "Read and write"
+            canRead -> if (writes) "Read only" else "Read"
+            canWrite -> if (reads) "Write only" else "Write"
+            else -> "Never"
+        }
+    }
+
+    /** The shared policy of every tool on a remote server, or "Custom" when they differ. */
+    public fun allToolsValue(connector: ConnectorDescriptor): String {
+        val policies = connector.toolPolicies.map { it.policy }.toSet()
+        return policies.singleOrNull()?.let(::toolValue) ?: "Custom"
+    }
 
     /** An `https` URL with a host, or `null`. Custom connectors only accept HTTPS servers. */
     public fun validatedServerUrl(address: String): String? {
@@ -77,6 +130,8 @@ public object ConnectorPolicyText {
 private sealed interface ConnectorsPage {
     data object List : ConnectorsPage
     data class Detail(val connectorId: String) : ConnectorsPage
+    /** One remote tool's policy, or every tool's when [toolName] is `null`. */
+    data class ToolPolicy(val connectorId: String, val toolName: String?) : ConnectorsPage
     data object AddCustom : ConnectorsPage
 }
 
@@ -86,7 +141,16 @@ public fun ConnectorsSheet(session: ChatSession, configuration: OpenChatConfigur
     var page: ConnectorsPage by remember { mutableStateOf(ConnectorsPage.List) }
     when (val current = page) {
         ConnectorsPage.List -> ConnectorList(configuration, onClose, onOpen = { page = ConnectorsPage.Detail(it) }, onAdd = { page = ConnectorsPage.AddCustom })
-        is ConnectorsPage.Detail -> ConnectorDetailView(current.connectorId, session, configuration, onBack = { page = ConnectorsPage.List })
+        is ConnectorsPage.Detail -> ConnectorDetailView(
+            current.connectorId,
+            session,
+            configuration,
+            onBack = { page = ConnectorsPage.List },
+            onOpenTool = { toolName -> page = ConnectorsPage.ToolPolicy(current.connectorId, toolName) },
+        )
+        is ConnectorsPage.ToolPolicy -> ToolPolicyPage(current.connectorId, current.toolName, session, configuration) {
+            page = ConnectorsPage.Detail(current.connectorId)
+        }
         ConnectorsPage.AddCustom -> AddCustomConnectorSheet(configuration, onClose = { page = ConnectorsPage.List })
     }
 }
@@ -138,10 +202,9 @@ private fun ConnectorSection(
     }
     SheetSection(title = title) {
         connectors.forEachIndexed { index, connector ->
-            if (index > 0) SheetDivider()
             val subtitle = when (connector.kind) {
                 ConnectorDescriptor.Kind.RemoteMcp -> connector.toolPolicies.size.let { if (it == 1) "1 tool" else "$it tools" }
-                else -> ConnectorPolicyText.label(ConnectorPolicyText.currentPolicy(connector, configuration))
+                else -> ConnectorPolicyText.accessSummary(connector, configuration)
             }
             SheetRow(
                 title = connector.displayName,
@@ -153,56 +216,108 @@ private fun ConnectorSection(
     }
 }
 
-/** Permission for one connector: `Never / Ask each time / Always`, or per tool for remote servers. */
+/**
+ * One connector. On-device and built-in connectors get read and write access choices. Remote
+ * servers show their address, then "All tools" and each tool, which open a policy page.
+ */
 @Composable
-public fun ConnectorDetailView(connectorId: String, session: ChatSession, configuration: OpenChatConfiguration, onBack: () -> Unit) {
-    val theme = LocalChatTheme.current
+public fun ConnectorDetailView(
+    connectorId: String,
+    session: ChatSession,
+    configuration: OpenChatConfiguration,
+    onBack: () -> Unit,
+    onOpenTool: (String?) -> Unit = {},
+) {
+    val context = LocalContext.current
+    var didCopyUrl by remember { mutableStateOf(false) }
     val connector = configuration.preferences.connectors.firstOrNull { it.id == connectorId }
-    fun applyPolicies() {
-        session.capabilities = configuration.makeCapabilityRegistry()
-    }
     SheetScaffold(connector?.displayName ?: "Connector", onBack, isPushed = true) {
         if (connector == null) {
             SheetSection { SheetRow(title = "This connector was removed.") }
             return@SheetScaffold
         }
-        Text(connector.summary, style = theme.captionStyle, modifier = Modifier.padding(horizontal = 4.dp))
         when (connector.kind) {
             ConnectorDescriptor.Kind.BuiltIn, ConnectorDescriptor.Kind.PlatformFramework -> {
-                val current = ConnectorPolicyText.currentPolicy(connector, configuration)
-                SheetSection(title = "Permission") {
-                    listOf(ApprovalPolicy.Never, ApprovalPolicy.Ask, ApprovalPolicy.AlwaysAllow).forEachIndexed { index, policy ->
-                        if (index > 0) SheetDivider()
-                        SheetRow(
-                            title = ConnectorPolicyText.label(policy),
-                            onClick = {
-                                configuration.preferences.setConnectorPolicy(policy, connector.id)
-                                applyPolicies()
-                            },
-                        ) { SelectionCheckmark(policy == current) }
-                    }
-                }
+                val (reads, writes) = ConnectorPolicyText.toolKinds(connector, configuration)
+                if (reads) AccessSection(connector, readOnly = true, "Allow read access", if (writes) null else connector.summary, session, configuration)
+                if (writes) AccessSection(connector, readOnly = false, "Allow write access", connector.summary, session, configuration)
             }
-            ConnectorDescriptor.Kind.RemoteMcp -> SheetSection(title = "Tools") {
-                if (connector.toolPolicies.isEmpty()) {
-                    SheetRow(title = "This server hasn't listed any tools.")
-                } else {
-                    connector.toolPolicies.forEachIndexed { index, tool ->
-                        if (index > 0) SheetDivider()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(tool.displayName, style = theme.bodyStyle)
-                            SegmentedPicker(
-                                options = listOf(ApprovalPolicy.AlwaysAllow, ApprovalPolicy.Ask, ApprovalPolicy.Never),
-                                selected = connector.policy(tool.toolName) ?: tool.policy,
-                                label = ConnectorPolicyText::shortLabel,
-                                onSelect = { policy ->
-                                    configuration.preferences.setToolPolicy(policy, connector.id, tool.toolName)
-                                    applyPolicies()
-                                },
-                            )
+            ConnectorDescriptor.Kind.RemoteMcp -> {
+                connector.serverUrl?.let { url ->
+                    SheetSection(footer = connector.summary.ifEmpty { null }) {
+                        SheetRow(title = "Connector URL", subtitle = url) {
+                            IconButton(onClick = {
+                                OpenChatClipboard.copy(context, url)
+                                didCopyUrl = true
+                            }) { Icon(if (didCopyUrl) OpenChatIcons.Check else OpenChatIcons.Copy, contentDescription = if (didCopyUrl) "Copied" else "Copy address") }
                         }
                     }
                 }
+                if (connector.toolPolicies.isEmpty()) {
+                    SheetSection { SheetRow(title = "This server hasn't listed any tools.") }
+                } else {
+                    SheetSection {
+                        SheetRow(title = "All tools", onClick = { onOpenTool(null) }) { PolicyValue(ConnectorPolicyText.allToolsValue(connector)) }
+                    }
+                    SheetSection(title = "Tools") {
+                        for (tool in connector.toolPolicies) {
+                            SheetRow(title = tool.displayName, icon = OpenChatIcons.named(connector.systemImage), onClick = { onOpenTool(tool.toolName) }) {
+                                PolicyValue(ConnectorPolicyText.toolValue(connector.policy(tool.toolName) ?: tool.policy))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccessSection(
+    connector: ConnectorDescriptor,
+    readOnly: Boolean,
+    title: String,
+    footer: String?,
+    session: ChatSession,
+    configuration: OpenChatConfiguration,
+) {
+    val current = ConnectorPolicyText.currentPolicy(connector, readOnly, configuration)
+    SheetSection(title = title, footer = footer?.ifEmpty { null }) {
+        for (policy in listOf(ApprovalPolicy.Never, ApprovalPolicy.Ask, ApprovalPolicy.AlwaysAllow)) {
+            SheetRow(title = ConnectorPolicyText.label(policy), onClick = {
+                val access = configuration.preferences.access(connector.id) ?: ConnectorAccess()
+                configuration.preferences.setAccess(if (readOnly) access.copy(read = policy) else access.copy(write = policy), connector.id)
+                session.capabilities = configuration.makeCapabilityRegistry()
+            }) { SelectionCheckmark(policy == current) }
+        }
+    }
+}
+
+@Composable
+private fun PolicyValue(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Blocked, Needs approval, or Always allow for one remote tool or all of them. Picking one goes back. */
+@Composable
+private fun ToolPolicyPage(connectorId: String, toolName: String?, session: ChatSession, configuration: OpenChatConfiguration, onBack: () -> Unit) {
+    val brand = LocalChatBrand.current
+    val connector = configuration.preferences.connectors.firstOrNull { it.id == connectorId }
+    val tools = connector?.toolPolicies.orEmpty().filter { toolName == null || it.toolName == toolName }
+    val title = if (toolName == null) "All tools" else tools.firstOrNull()?.displayName ?: "Tool"
+    val current = tools.map { connector?.policy(it.toolName) ?: it.policy }.toSet().singleOrNull()
+    SheetScaffold(title, onBack, isPushed = true) {
+        SheetSection {
+            for (policy in listOf(ApprovalPolicy.Never, ApprovalPolicy.Ask, ApprovalPolicy.AlwaysAllow)) {
+                SheetRow(
+                    title = ConnectorPolicyText.toolTitle(policy),
+                    subtitle = ConnectorPolicyText.toolSummary(policy, brand.assistantName),
+                    onClick = {
+                        for (tool in tools) configuration.preferences.setToolPolicy(policy, connectorId, tool.toolName)
+                        session.capabilities = configuration.makeCapabilityRegistry()
+                        onBack()
+                    },
+                ) { SelectionCheckmark(policy == current) }
             }
         }
     }

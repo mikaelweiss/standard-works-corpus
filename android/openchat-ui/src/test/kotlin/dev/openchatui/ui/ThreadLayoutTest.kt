@@ -138,6 +138,14 @@ class ThreadLayoutTest {
     }
 
     @Test
+    fun toolTitlesPreferTheCapabilityName() {
+        val call = ToolCallItem(callId = "1", name = "swc_read_passage", argumentsJson = "{}")
+        assertEquals("Swc read passage", ToolStepFormatter.toolTitle(call))
+        assertEquals("Read Scripture Passage", ToolStepFormatter.toolTitle(call.copy(displayTitle = "Read Scripture Passage")))
+        assertEquals("Read Scripture Passage", ToolStepFormatter.groupTitle(listOf(ToolStep(call.copy(displayTitle = "Read Scripture Passage")))))
+    }
+
+    @Test
     fun declinedRowsPreferTheApprovalSummaryAndExplainBlockedTools() {
         val declined = ToolCallItem(
             callId = "1",

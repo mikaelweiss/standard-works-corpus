@@ -89,6 +89,9 @@ public interface SystemDictating : SpeechToTextProvider {
     public suspend fun stopListening(): Transcription
 
     public fun cancelListening()
+
+    /** Current microphone loudness from 0 (silence) to 1 while listening. */
+    public val inputLevel: Double get() = 0.0
 }
 
 /** Turns text into encoded audio. Independent of [SpeechToTextProvider]. */

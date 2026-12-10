@@ -177,6 +177,14 @@ public class ChatSession(
                 replaceItem(index, message.copy(feedback = command.feedback))
                 persist()
             }
+            is ChatSessionCommand.RenameArtifact -> {
+                val title = command.title.trim()
+                if (title.isEmpty()) return@withContext
+                val index = indexOfItem(command.id) ?: return@withContext
+                val artifact = items[index] as? ArtifactItem ?: return@withContext
+                replaceItem(index, artifact.copy(title = title))
+                persist()
+            }
             is ChatSessionCommand.SetModel -> {
                 configurationState.value = config.copy(model = command.model)
                 current = current.copy(modelId = command.model)
@@ -678,6 +686,7 @@ public class ChatSession(
                         call = call.copy(
                             capabilityId = capability.id,
                             approvalSummary = capability.approvalSummary(call.name, call.argumentsJson),
+                            displayTitle = capability.toolTitle(call.name),
                         )
                     }
                 } else {

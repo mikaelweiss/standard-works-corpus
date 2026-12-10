@@ -36,7 +36,6 @@ import dev.openchatui.ui.foundation.DisclosureChevron
 import dev.openchatui.ui.foundation.LocalChatBrand
 import dev.openchatui.ui.foundation.LocalChatTheme
 import dev.openchatui.ui.foundation.OpenChatIcons
-import dev.openchatui.ui.foundation.SheetDivider
 import dev.openchatui.ui.foundation.SheetPrimaryButton
 import dev.openchatui.ui.foundation.SheetRow
 import dev.openchatui.ui.foundation.SheetScaffold
@@ -69,7 +68,6 @@ public fun ConversationOutlineSheet(session: ChatSession, onJump: (itemId: Strin
         } else {
             SheetSection {
                 entries.forEachIndexed { index, entry ->
-                    if (index > 0) SheetDivider()
                     val isTurn = entry.kind == OutlineEntry.Kind.Turn
                     val indent = (entry.kind as? OutlineEntry.Kind.Heading)?.let { ((it.level - 1).coerceAtLeast(0) * 12).dp } ?: 0.dp
                     Column(
@@ -129,7 +127,6 @@ public fun ActivitySheet(artifacts: List<ArtifactItem>, onOpen: (ArtifactItem) -
 private fun ArtifactSection(title: String, items: List<ArtifactItem>, onOpen: (ArtifactItem) -> Unit, onClose: () -> Unit) {
     SheetSection(title = title) {
         items.forEachIndexed { index, artifact ->
-            if (index > 0) SheetDivider()
             SheetRow(
                 title = artifact.title,
                 icon = ArtifactExport.icon(artifact),

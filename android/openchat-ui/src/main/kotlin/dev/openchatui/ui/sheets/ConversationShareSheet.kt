@@ -16,7 +16,6 @@ import dev.openchatui.ui.foundation.OpenChatIcons
 import dev.openchatui.ui.foundation.OpenChatShareAccess
 import dev.openchatui.ui.foundation.OpenChatSharingProvider
 import dev.openchatui.ui.foundation.SelectionCheckmark
-import dev.openchatui.ui.foundation.SheetDivider
 import dev.openchatui.ui.foundation.SheetPrimaryButton
 import dev.openchatui.ui.foundation.SheetRow
 import dev.openchatui.ui.foundation.SheetScaffold
@@ -76,7 +75,6 @@ internal fun ConversationShareSheet(conversation: ChatConversation, sharing: Ope
         if (sharing.supportedAccess.size > 1) {
             SheetSection(title = "Who has access", footer = footer) {
                 sharing.supportedAccess.forEachIndexed { index, option ->
-                    if (index > 0) SheetDivider()
                     SheetRow(
                         title = if (option == OpenChatShareAccess.OnlyMe) "Only you have access" else "Anyone with the link",
                         icon = if (option == OpenChatShareAccess.OnlyMe) OpenChatIcons.Lock else OpenChatIcons.named("globe"),

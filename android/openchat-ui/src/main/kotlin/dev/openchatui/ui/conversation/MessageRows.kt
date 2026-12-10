@@ -246,7 +246,7 @@ public fun ToolStepGroup(steps: List<ToolStep>, modifier: Modifier = Modifier) {
                         }
                         Icon(icon, null, tint = if (step.failed) theme.destructiveColor else theme.secondaryTextColor, modifier = Modifier.padding(top = 1.dp).size(16.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(ToolStepFormatter.humanize(step.call.name), style = theme.captionStyle.copy(color = theme.primaryTextColor))
+                            Text(ToolStepFormatter.toolTitle(step.call), style = theme.captionStyle.copy(color = theme.primaryTextColor))
                             val summary = step.call.approvalSummary
                             if (!summary.isNullOrEmpty()) Text(summary, style = theme.captionStyle.copy(color = theme.mutedTextColor))
                             if (step.failed) Text("This step didn't finish.", style = theme.captionStyle.copy(color = theme.mutedTextColor))

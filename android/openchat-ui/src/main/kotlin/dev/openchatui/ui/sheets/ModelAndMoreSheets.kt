@@ -41,7 +41,6 @@ import dev.openchatui.ui.foundation.OpenChatIcons
 import dev.openchatui.ui.foundation.PermissionMode
 import dev.openchatui.ui.foundation.SegmentedPicker
 import dev.openchatui.ui.foundation.SelectionCheckmark
-import dev.openchatui.ui.foundation.SheetDivider
 import dev.openchatui.ui.foundation.SheetRow
 import dev.openchatui.ui.foundation.SheetScaffold
 import dev.openchatui.ui.foundation.SheetSection
@@ -67,7 +66,6 @@ public fun ModelSelectorSheet(session: ChatSession, configuration: OpenChatConfi
             val current = ModelPicker.currentEffort(sessionConfiguration.reasoningEffort, selectedModel)
             SheetSection(title = "Effort", footer = "Higher effort gives more thorough answers but takes longer.") {
                 selectedModel.reasoningEfforts.forEachIndexed { index, effort ->
-                    if (index > 0) SheetDivider()
                     EffortRow(
                         effort = effort,
                         isRecommended = effort == selectedModel.startingEffort,
@@ -108,7 +106,6 @@ internal object ModelPicker {
 @Composable
 private fun ModelRows(models: List<ModelDescriptor>, session: ChatSession, selectedId: String) {
     models.forEachIndexed { index, model ->
-        if (index > 0) SheetDivider()
         SheetRow(
             title = model.displayName,
             subtitle = model.notice ?: model.summary,
@@ -171,7 +168,6 @@ public fun MoreOptionsSheet(session: ChatSession, configuration: OpenChatConfigu
             ) {
                 ThemedSwitch(preferences.isResearchEnabled, { preferences.isResearchEnabled = it }, "Research", enabled = configuration.features.research)
             }
-            SheetDivider()
             SheetRow(
                 title = "Memory",
                 icon = OpenChatIcons.Memory,
@@ -196,7 +192,6 @@ public fun MoreOptionsSheet(session: ChatSession, configuration: OpenChatConfigu
                 },
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
             )
-            SheetDivider()
             SheetRow(
                 title = "Devices",
                 icon = OpenChatIcons.Device,
@@ -219,11 +214,10 @@ private fun DevicesPage(configuration: OpenChatConfiguration, onBack: () -> Unit
         } else {
             SheetSection(title = "On this device", footer = "Change permissions in Connectors.") {
                 connectors.forEachIndexed { index, connector ->
-                    if (index > 0) SheetDivider()
                     SheetRow(
                         title = connector.displayName,
                         icon = OpenChatIcons.named(connector.systemImage),
-                        subtitle = ConnectorPolicyText.label(ConnectorPolicyText.currentPolicy(connector, configuration)),
+                        subtitle = ConnectorPolicyText.accessSummary(connector, configuration),
                     )
                 }
             }

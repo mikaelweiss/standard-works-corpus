@@ -9,6 +9,7 @@ import dev.openchatui.models.ChatToolDefinition
 import dev.openchatui.models.ConnectorDescriptor
 import dev.openchatui.models.ConnectorToolPolicy
 import dev.openchatui.ui.foundation.ChatPreferences
+import dev.openchatui.ui.foundation.ConnectorAccess
 import dev.openchatui.ui.foundation.PermissionMode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -21,7 +22,8 @@ class ChatPreferencesTest {
     ) : ChatCapability {
         override val displayName: String = "Test"
         override val systemImage: String = "hammer"
-        override val tools: List<ChatToolDefinition> get() = toolNames.map { ChatToolDefinition(it, it) }
+        override val tools: List<ChatToolDefinition>
+            get() = toolNames.map { ChatToolDefinition(it, it, isReadOnly = it.startsWith("list_") || it.startsWith("read_")) }
 
         override suspend fun execute(toolName: String, argumentsJson: String, context: CapabilityContext): CapabilityResult =
             CapabilityResult("{}")
@@ -35,7 +37,7 @@ class ChatPreferencesTest {
 
     private fun registry(
         connectors: List<ConnectorDescriptor> = emptyList(),
-        policies: Map<String, ApprovalPolicy> = emptyMap(),
+        policies: Map<String, ConnectorAccess> = emptyMap(),
         mode: PermissionMode = PermissionMode.Auto,
     ): CapabilityRegistry {
         val registry = CapabilityRegistry(capabilities)
@@ -53,16 +55,33 @@ class ChatPreferencesTest {
     }
 
     @Test
-    fun deviceConnectorPolicyAppliesToEveryToolOfTheMatchingCapability() {
-        val result = registry(listOf(device("connectors.reminders")), mapOf("connectors.reminders" to ApprovalPolicy.AlwaysAllow))
+    fun deviceConnectorAccessAppliesToEveryToolOfTheMatchingCapability() {
+        val result = registry(listOf(device("connectors.reminders")), mapOf("connectors.reminders" to ConnectorAccess.all(ApprovalPolicy.AlwaysAllow)))
         assertEquals(ApprovalPolicy.AlwaysAllow, result.policyForTool("create_reminder"))
         assertEquals(ApprovalPolicy.AlwaysAllow, result.policyForTool("list_reminders"))
         assertEquals(ApprovalPolicy.Ask, result.policyForTool("read_steps"))
     }
 
     @Test
+    fun readAndWriteAccessApplyToTheirOwnTools() {
+        val result = registry(
+            listOf(device("connectors.reminders")),
+            mapOf("connectors.reminders" to ConnectorAccess(read = ApprovalPolicy.AlwaysAllow, write = ApprovalPolicy.Never)),
+        )
+        assertEquals(ApprovalPolicy.AlwaysAllow, result.policyForTool("list_reminders"))
+        assertEquals(ApprovalPolicy.Never, result.policyForTool("create_reminder"))
+    }
+
+    @Test
+    fun unsetAccessKeepsTheCapabilityDefault() {
+        val result = registry(listOf(device("connectors.reminders")), mapOf("connectors.reminders" to ConnectorAccess(read = ApprovalPolicy.Never)))
+        assertEquals(ApprovalPolicy.Never, result.policyForTool("list_reminders"))
+        assertEquals(ApprovalPolicy.Ask, result.policyForTool("create_reminder"))
+    }
+
+    @Test
     fun connectorPolicyWithoutAMatchingCapabilityChangesNothing() {
-        val result = registry(listOf(device("connectors.calendar")), mapOf("connectors.calendar" to ApprovalPolicy.Never))
+        val result = registry(listOf(device("connectors.calendar")), mapOf("connectors.calendar" to ConnectorAccess.all(ApprovalPolicy.Never)))
         assertEquals(ApprovalPolicy.AlwaysAllow, result.policyForTool("get_weather"))
         assertEquals(ApprovalPolicy.Ask, result.policyForTool("create_reminder"))
     }
@@ -82,7 +101,7 @@ class ChatPreferencesTest {
 
     @Test
     fun askTightensAlwaysAllowAndNeverLoosensNever() {
-        val result = registry(listOf(device("connectors.health")), mapOf("connectors.health" to ApprovalPolicy.Never), PermissionMode.Ask)
+        val result = registry(listOf(device("connectors.health")), mapOf("connectors.health" to ConnectorAccess.all(ApprovalPolicy.Never)), PermissionMode.Ask)
         assertEquals(ApprovalPolicy.Ask, result.policyForTool("get_weather"))
         assertEquals(ApprovalPolicy.Ask, result.policyForTool("create_reminder"))
         assertEquals(ApprovalPolicy.Never, result.policyForTool("read_steps"))

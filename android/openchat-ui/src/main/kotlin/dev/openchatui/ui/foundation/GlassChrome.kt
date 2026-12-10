@@ -43,18 +43,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Translucent floating chrome: a lightly tinted elevated surface with a hairline edge and a soft
- * shadow. Use only for floating navigation, the composer, and modal controls, never inside
- * scrolling message rows.
+ * Floating chrome on a Material tonal surface with a low shadow. Use only for floating controls and
+ * the composer, never inside scrolling message rows.
  */
 @Composable
 public fun Modifier.glassSurface(shape: Shape): Modifier {
-    val theme = LocalChatTheme.current
+    val color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh
     return this
-        .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.18f))
+        .shadow(2.dp, shape)
         .clip(shape)
-        .background(theme.elevatedSurfaceColor.copy(alpha = 0.86f))
-        .border(1.dp, theme.hairlineColor, shape)
+        .background(color)
 }
 
 /** A clickable area announced as a button with [label]. */
@@ -72,19 +70,13 @@ public fun FloatingCircleButton(
     size: Dp = 44.dp,
     content: @Composable () -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .glassSurface(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics {
-                contentDescription = accessibilityLabel
-                role = Role.Button
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
-    }
+    androidx.compose.material3.FilledTonalIconButton(
+        onClick = onClick,
+        modifier = modifier.size(size).clearAndSetSemantics {
+            contentDescription = accessibilityLabel
+            role = Role.Button
+        },
+    ) { content() }
 }
 
 @Composable
@@ -95,9 +87,8 @@ public fun FloatingCircleButton(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
 ) {
-    val theme = LocalChatTheme.current
     FloatingCircleButton(accessibilityLabel, onClick, modifier, size) {
-        Icon(icon, contentDescription = null, tint = theme.primaryTextColor, modifier = Modifier.size(size * 0.45f))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(size * 0.5f))
     }
 }
 
@@ -111,32 +102,15 @@ public fun PrimaryCircleButton(
     size: Dp = 36.dp,
     enabled: Boolean = true,
 ) {
-    val theme = LocalChatTheme.current
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(theme.primaryActionFill.copy(alpha = if (enabled) 1f else 0.4f))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics {
-                contentDescription = accessibilityLabel
-                role = Role.Button
-            },
-        contentAlignment = Alignment.Center,
+    androidx.compose.material3.FilledIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.size(size).clearAndSetSemantics {
+            contentDescription = accessibilityLabel
+            role = Role.Button
+        },
     ) {
-        Icon(icon, contentDescription = null, tint = theme.primaryActionForeground, modifier = Modifier.size(size * 0.52f))
-    }
-}
-
-/** Two uneven horizontal bars: the sidebar menu glyph. */
-@Composable
-public fun MenuBarsGlyph(modifier: Modifier = Modifier) {
-    val color = LocalChatTheme.current.primaryTextColor
-    Canvas(modifier.size(width = 20.dp, height = 14.dp)) {
-        val bar = 2.2.dp.toPx()
-        val radius = CornerRadius(bar / 2, bar / 2)
-        drawRoundRect(color, topLeft = Offset(0f, 2.dp.toPx()), size = Size(18.dp.toPx(), bar), cornerRadius = radius)
-        drawRoundRect(color, topLeft = Offset(0f, 2.dp.toPx() + bar + 5.dp.toPx()), size = Size(11.dp.toPx(), bar), cornerRadius = radius)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(size * 0.55f))
     }
 }
 
@@ -188,24 +162,17 @@ public fun ChatCard(modifier: Modifier = Modifier, padding: Dp = 14.dp, content:
     )
 }
 
-/** A short transient message shown above the composer. */
+/** A short transient message above the composer, as a Material snackbar. */
 @Composable
 public fun NoticeBanner(message: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val theme = LocalChatTheme.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .glassSurface(RoundedCornerShape(theme.chipRadius))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(OpenChatIcons.Info, contentDescription = null, tint = theme.secondaryTextColor, modifier = Modifier.size(18.dp))
-        Text(message, style = theme.captionStyle.copy(color = theme.primaryTextColor), modifier = Modifier.weight(1f))
-        Box(Modifier.size(24.dp).clip(CircleShape).button("Dismiss", onClick = onDismiss), contentAlignment = Alignment.Center) {
-            Icon(OpenChatIcons.Close, contentDescription = null, tint = theme.secondaryTextColor, modifier = Modifier.size(14.dp))
-        }
-    }
+    androidx.compose.material3.Snackbar(
+        modifier = modifier.fillMaxWidth(),
+        dismissAction = {
+            androidx.compose.material3.IconButton(onClick = onDismiss) {
+                Icon(OpenChatIcons.Close, contentDescription = "Dismiss")
+            }
+        },
+    ) { Text(message) }
 }
 
 // Capability card chrome shared by opt-in modules. L4 modules can't depend on each other, so the

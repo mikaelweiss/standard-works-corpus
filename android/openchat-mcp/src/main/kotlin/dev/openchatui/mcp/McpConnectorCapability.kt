@@ -4,6 +4,8 @@ import dev.openchatui.core.CapabilityContext
 import dev.openchatui.core.CapabilityResult
 import dev.openchatui.core.ChatCapability
 import dev.openchatui.core.failure
+import dev.openchatui.models.boolValue
+import dev.openchatui.models.get
 import dev.openchatui.models.ApprovalPolicy
 import dev.openchatui.models.ArtifactItem
 import dev.openchatui.models.ArtifactKind
@@ -49,6 +51,7 @@ public class McpConnectorCapability(
                 name = namespacedName(serverId, tool.name),
                 description = tool.description ?: tool.displayTitle,
                 parameters = JsonSchemaValue.Raw(tool.inputSchema),
+                isReadOnly = tool.annotations?.get("readOnlyHint")?.boolValue ?: false,
             )
         }
 
@@ -76,6 +79,8 @@ public class McpConnectorCapability(
 
     override fun approvalSummary(toolName: String, argumentsJson: String): String? =
         remoteTool(toolName)?.let { "Use \"${it.displayTitle}\" on $serverName" }
+
+    override fun toolTitle(toolName: String): String? = remoteTool(toolName)?.displayTitle
 
     override suspend fun execute(toolName: String, argumentsJson: String, context: CapabilityContext): CapabilityResult {
         val tool = remoteTool(toolName) ?: return CapabilityResult.failure("This tool isn't available from $serverName anymore.")

@@ -89,6 +89,9 @@ public class VoiceController(
     override val speakingMessageId: String?
         get() = (state as? State.Speaking)?.messageId
 
+    override val inputLevel: Double
+        get() = if (state != State.Recording) 0.0 else activeDictation?.inputLevel ?: recorder.inputLevel
+
     public fun clearError() {
         if (state is State.Failed) state = State.Idle
     }

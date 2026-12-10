@@ -231,6 +231,17 @@ public enum class PermissionMode(public val rawValue: String) {
  * Choices the person makes in the More and Connectors sheets. Shared by every session in a workspace.
  * Backed by Compose snapshot state, so views that read it update when it changes.
  */
+/**
+ * What an on-device or built-in connector may do: read data, and change or send it. `null` keeps the
+ * capability's default for that kind of tool.
+ */
+public data class ConnectorAccess(val read: ApprovalPolicy? = null, val write: ApprovalPolicy? = null) {
+    public companion object {
+        /** The same policy for every tool. */
+        public fun all(policy: ApprovalPolicy): ConnectorAccess = ConnectorAccess(policy, policy)
+    }
+}
+
 public class ChatPreferences(connectors: List<ConnectorDescriptor> = emptyList()) {
     public var isResearchEnabled: Boolean by mutableStateOf(false)
     public var isMemoryEnabled: Boolean by mutableStateOf(false)
@@ -238,13 +249,13 @@ public class ChatPreferences(connectors: List<ConnectorDescriptor> = emptyList()
     public var permissionMode: PermissionMode by mutableStateOf(PermissionMode.Auto)
     public var connectors: List<ConnectorDescriptor> by mutableStateOf(connectors)
 
-    /** Policy for built-in and on-device connectors, keyed by connector ID. Missing means the default. */
-    public var connectorPolicies: Map<String, ApprovalPolicy> by mutableStateOf(emptyMap())
+    /** Read and write access for built-in and on-device connectors, keyed by connector ID. Missing means the capability's default. */
+    public var connectorAccess: Map<String, ConnectorAccess> by mutableStateOf(emptyMap())
 
-    public fun policy(connectorId: String): ApprovalPolicy? = connectorPolicies[connectorId]
+    public fun access(connectorId: String): ConnectorAccess? = connectorAccess[connectorId]
 
-    public fun setConnectorPolicy(policy: ApprovalPolicy, connectorId: String) {
-        connectorPolicies = connectorPolicies + (connectorId to policy)
+    public fun setAccess(access: ConnectorAccess, connectorId: String) {
+        connectorAccess = connectorAccess + (connectorId to access)
     }
 
     public fun setToolPolicy(policy: ApprovalPolicy, connectorId: String, toolName: String) {
@@ -257,7 +268,7 @@ public class ChatPreferences(connectors: List<ConnectorDescriptor> = emptyList()
     }
 
     public fun applyPolicies(registry: CapabilityRegistry, capabilities: List<ChatCapability>) {
-        applyPolicies(registry, capabilities, connectors, connectorPolicies, permissionMode)
+        applyPolicies(registry, capabilities, connectors, connectorAccess, permissionMode)
     }
 
     public companion object {
@@ -266,15 +277,18 @@ public class ChatPreferences(connectors: List<ConnectorDescriptor> = emptyList()
             registry: CapabilityRegistry,
             capabilities: List<ChatCapability>,
             connectors: List<ConnectorDescriptor>,
-            connectorPolicies: Map<String, ApprovalPolicy>,
+            connectorAccess: Map<String, ConnectorAccess>,
             permissionMode: PermissionMode,
         ) {
             for (connector in connectors) {
                 when (connector.kind) {
                     ConnectorDescriptor.Kind.BuiltIn, ConnectorDescriptor.Kind.PlatformFramework -> {
-                        val policy = connectorPolicies[connector.id] ?: continue
+                        val access = connectorAccess[connector.id] ?: continue
                         val capability = capabilities.firstOrNull { it.id == connector.id } ?: continue
-                        for (tool in capability.tools) registry.setPolicy(policy, tool.name)
+                        for (tool in capability.tools) {
+                            val policy = if (tool.isReadOnly) access.read else access.write
+                            if (policy != null) registry.setPolicy(policy, tool.name)
+                        }
                     }
                     ConnectorDescriptor.Kind.RemoteMcp ->
                         for (toolPolicy in connector.toolPolicies) registry.setPolicy(toolPolicy.policy, toolPolicy.toolName)

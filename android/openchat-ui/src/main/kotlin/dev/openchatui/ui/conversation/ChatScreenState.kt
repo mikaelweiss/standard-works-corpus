@@ -90,6 +90,12 @@ internal class ChatScreenState(
     var renameText: String by mutableStateOf("")
     var isConfirmingDelete: Boolean by mutableStateOf(false)
 
+    /** Turn-based voice mode while it runs. */
+    var voiceMode: dev.openchatui.ui.composer.VoiceModeController? by mutableStateOf(null)
+
+    /** How long the last voice chat lasted, for the "Voice chat ended" pill. */
+    var endedVoiceChatMillis: Long? by mutableStateOf(null)
+
     /** Sample photos pre-selected the first time the photos drawer opens. Consumed once. */
     var initialSelectedPhotoIds: List<String> by mutableStateOf(initialSelectedPhotoIds)
 
@@ -151,6 +157,16 @@ internal class ChatCapabilityContext(
         OpenChatClipboard.copy(androidContext, text)
         screen.show("Copied")
     }
+
+    override val sharesLinks: Boolean
+        get() = configuration.sharing != null
+
+    override fun renameArtifact(artifactId: String, title: String) {
+        session.send(ChatSessionCommand.RenameArtifact(artifactId, title))
+    }
+
+    override suspend fun artifactShareLink(artifact: ArtifactItem): String? =
+        configuration.sharing?.shareLink(artifact, conversationId)
 
     override fun share(item: CapabilityShareItem) {
         shareItem(androidContext, item)

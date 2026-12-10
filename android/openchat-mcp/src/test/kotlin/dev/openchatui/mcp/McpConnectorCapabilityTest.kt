@@ -116,6 +116,20 @@ class McpConnectorCapabilityTest {
     }
 
     @Test
+    @DisplayName("Tools carry their display title and read-only hint")
+    fun toolTitlesAndReadOnlyHints() {
+        val capability = McpConnectorCapability(
+            "notes",
+            "Notes",
+            client(MockHttpClient(McpTestSupport.server(emptyList()))),
+            listOf(McpTool("search", title = "Search notes", annotations = json("""{"readOnlyHint":true}""")), McpTool("delete")),
+        )
+        assertEquals("Search notes", capability.toolTitle("notes__search"))
+        assertNull(capability.toolTitle("notes__other"))
+        assertEquals(listOf(true, false), capability.tools.map { it.isReadOnly })
+    }
+
+    @Test
     @DisplayName("Approval summaries name the tool and the server; policies default to Ask")
     fun approvalSummary() {
         val capability = McpConnectorCapability("notes", "Notes", client(MockHttpClient(McpTestSupport.server(emptyList()))), listOf(McpTool("search", title = "Search notes")))

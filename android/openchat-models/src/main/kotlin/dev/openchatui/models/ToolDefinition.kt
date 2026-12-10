@@ -90,7 +90,12 @@ public data class ChatToolDefinition(
     val description: String,
     val parameters: JsonSchemaValue = JsonSchemaValue.Object(properties = emptyMap()),
     val strict: Boolean = false,
+    /** The tool only reads data and changes nothing, which lets connectors set read access apart from write access. */
+    val isReadOnly: Boolean = false,
 ) {
     public val id: String
         get() = name
+
+    /** A copy marked as only reading data. */
+    public fun readOnly(): ChatToolDefinition = copy(isReadOnly = true)
 }

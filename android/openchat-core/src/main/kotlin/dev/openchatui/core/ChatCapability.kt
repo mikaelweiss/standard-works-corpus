@@ -47,6 +47,9 @@ public interface ChatCapability {
     /** Plain-language description of what a call will do, shown on the approval card. */
     public fun approvalSummary(toolName: String, argumentsJson: String): String? = null
 
+    /** The tool's readable name, such as "Read Scripture Passage". `null` falls back to the tool name. */
+    public fun toolTitle(toolName: String): String? = null
+
     public suspend fun execute(toolName: String, argumentsJson: String, context: CapabilityContext): CapabilityResult
 }
 

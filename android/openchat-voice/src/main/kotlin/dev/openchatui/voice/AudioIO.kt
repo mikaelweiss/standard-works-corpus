@@ -1,5 +1,6 @@
 package dev.openchatui.voice
 
+import kotlin.math.log10
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -33,6 +34,9 @@ public interface AudioRecording {
 
     /** Stops recording and discards the audio. */
     public fun cancel()
+
+    /** Current microphone loudness from 0 (silence) to 1, for level meters and turn detection. */
+    public val inputLevel: Double get() = 0.0
 }
 
 private val log = OpenChatLog("Voice.Audio")
@@ -138,6 +142,23 @@ public class SystemAudioRecorder(context: Context, private val permissions: Runt
 
     @Suppress("DEPRECATION")
     private fun legacyRecorder(): MediaRecorder = MediaRecorder()
+
+    /** The loudest sample since the last reading, as a level from 0 to 1. */
+    override val inputLevel: Double
+        get() {
+            val amplitude = try {
+                recorder?.maxAmplitude ?: return 0.0
+            } catch (_: IllegalStateException) {
+                return 0.0
+            }
+            if (amplitude <= 0) return 0.0
+            return normalizedLevel(20 * log10(amplitude / 32_767.0))
+        }
+
+    public companion object {
+        /** Maps a level in dBFS to 0...1, treating -50 dB and below as silence. */
+        public fun normalizedLevel(decibels: Double): Double = ((decibels + 50) / 50).coerceIn(0.0, 1.0)
+    }
 
     override fun stop(): AudioInput {
         val active = recorder ?: throw ChatError(ChatError.Kind.InvalidRequest, "Recording wasn't started")

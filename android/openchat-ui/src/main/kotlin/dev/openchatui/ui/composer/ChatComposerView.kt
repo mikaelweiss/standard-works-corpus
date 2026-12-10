@@ -1,5 +1,11 @@
 package dev.openchatui.ui.composer
 
+import androidx.compose.ui.graphics.Color
+
+import androidx.compose.foundation.verticalScroll
+
+import dev.openchatui.ui.conversation.SkillMatcher
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -197,13 +203,30 @@ internal fun ChatComposerView(
         screen.scrollTarget = ChatScreenState.BOTTOM_ID
     }
 
+    /** The app's own realtime voice screen when it has one, else the built-in turn-based voice mode. */
     fun startVoiceMode() {
-        if (configuration.registry.liveVoice == null) {
-            screen.show("Voice mode isn't set up in this app.")
-            return
-        }
         focusManager.clearFocus()
-        screen.activeSheet = ChatSheet.LiveVoice
+        val provider = voice
+        when {
+            configuration.registry.liveVoice != null -> screen.activeSheet = ChatSheet.LiveVoice
+            provider != null -> {
+                screen.endedVoiceChatMillis = null
+                val controller = VoiceModeController(provider, session) { message ->
+                    screen.voiceMode?.end()
+                    screen.voiceMode = null
+                    screen.show(message)
+                }
+                screen.voiceMode = controller
+                controller.start(scope)
+            }
+            else -> screen.show("Voice mode isn't set up in this app.")
+        }
+    }
+
+    fun endVoiceMode() {
+        val controller = screen.voiceMode ?: return
+        screen.endedVoiceChatMillis = controller.end()
+        screen.voiceMode = null
     }
 
     fun toggleDictation() {
@@ -261,9 +284,42 @@ internal fun ChatComposerView(
 
     val modelName = configuration.model(sessionConfiguration.model)?.displayName ?: sessionConfiguration.model
     val effortName = sessionConfiguration.reasoningEffort?.takeIf { it != ReasoningEffort.None }?.displayName
+    val modelChip: @Composable () -> Unit = {
+        androidx.compose.material3.AssistChip(
+            onClick = { screen.activeSheet = ChatSheet.Model },
+            label = { Text(listOfNotNull(modelName, effortName).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            trailingIcon = { Icon(OpenChatIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            modifier = Modifier.widthIn(max = 240.dp).semantics { contentDescription = "Model: " + listOfNotNull(modelName, effortName).joinToString(" ") },
+        )
+    }
+
+    val slashSuggestions = SkillMatcher.slashQuery(field.text)?.let { query ->
+        SkillMatcher.matches(query, sessionConfiguration.skills.filter { !it.isEnabled })
+    }.orEmpty()
 
     Column(Modifier.fillMaxWidth()) {
-        Box(
+        AnimatedVisibility(
+            visible = slashSuggestions.isNotEmpty(),
+            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+        ) {
+            SlashSuggestionList(slashSuggestions) { skill ->
+                SkillMatcher.slashQuery(field.text)?.let { query ->
+                    val trimmed = field.text.dropLast(query.length + 1)
+                    updateDraft(TextFieldValue(trimmed, TextRange(trimmed.length)))
+                }
+                session.send(ChatSessionCommand.SetSkillEnabled(skill.id, true))
+            }
+        }
+        val voiceMode = screen.voiceMode
+        if (voiceMode != null) {
+            VoiceModeBar(
+                voiceMode,
+                onEnd = ::endVoiceMode,
+                plusMenu = { if (composerOptions.plusMenu) ComposerPlusMenu(canUseProjects, ::handle) },
+                modelChip = { if (composerOptions.modelPicker) modelChip() },
+            )
+        } else Box(
             Modifier
                 .padding(horizontal = 12.dp)
                 .padding(bottom = if (screen.drawer == null) 8.dp else 10.dp)
@@ -329,9 +385,11 @@ internal fun ChatComposerView(
                                 .padding(top = 4.dp)
                                 .focusRequester(focusRequester)
                                 .onFocusChanged { state ->
+                                    val lostFocus = isTextFocused && !state.isFocused
                                     isTextFocused = state.isFocused
                                     screen.isComposerFocused = state.isFocused
-                                    if (state.isFocused) screen.drawer = null else screen.isComposerFocusRequested = false
+                                    if (state.isFocused) screen.drawer = null
+                                    if (state.isFocused || lostFocus) screen.isComposerFocusRequested = false
                                 },
                             decorationBox = { inner ->
                                 Box {
@@ -342,24 +400,7 @@ internal fun ChatComposerView(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (composerOptions.plusMenu) ComposerPlusMenu(canUseProjects, ::handle)
-                            if (composerOptions.modelPicker) {
-                                Row(
-                                    Modifier
-                                        .height(36.dp)
-                                        .widthIn(max = 220.dp)
-                                        .clip(CircleShape)
-                                        .background(theme.hairlineColor)
-                                        .clickable(role = Role.Button) { screen.activeSheet = ChatSheet.Model }
-                                        .padding(horizontal = 12.dp)
-                                        .semantics(mergeDescendants = true) { contentDescription = "Model: " + listOfNotNull(modelName, effortName).joinToString(" ") },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    val pillStyle = theme.captionStyle.copy(fontWeight = FontWeight.Medium)
-                                    Text(modelName, style = pillStyle.copy(color = theme.primaryTextColor), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                    if (effortName != null) Text(effortName, style = pillStyle.copy(color = theme.secondaryTextColor), maxLines = 1)
-                                }
-                            }
+                            if (composerOptions.modelPicker) modelChip()
                             Spacer(Modifier.weight(1f))
                             if (composerOptions.dictation && voice != null) MicButton(isRecording, isTranscribing, ::toggleDictation)
                             when {
@@ -384,9 +425,11 @@ internal fun ChatComposerView(
                                     .padding(start = 10.dp, top = 7.dp, bottom = 7.dp)
                                     .focusRequester(focusRequester)
                                     .onFocusChanged { state ->
+                                        val lostFocus = isTextFocused && !state.isFocused
                                         isTextFocused = state.isFocused
                                         screen.isComposerFocused = state.isFocused
-                                        if (state.isFocused) screen.drawer = null else screen.isComposerFocusRequested = false
+                                        if (state.isFocused) screen.drawer = null
+                                        if (state.isFocused || lostFocus) screen.isComposerFocusRequested = false
                                     },
                                 decorationBox = { inner ->
                                     Box {
@@ -442,13 +485,10 @@ internal fun ComposerPlusMenu(canUseProjects: Boolean, onSelect: (ComposerPlusAc
     val theme = LocalChatTheme.current
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        Box(
-            Modifier.size(36.dp).clip(CircleShape).background(theme.hairlineColor).button("Add") { isOpen = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(OpenChatIcons.Add, null, tint = theme.primaryTextColor, modifier = Modifier.size(20.dp))
+        androidx.compose.material3.FilledTonalIconButton(onClick = { isOpen = true }, modifier = Modifier.size(40.dp)) {
+            Icon(OpenChatIcons.Add, contentDescription = "Add")
         }
-        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }, containerColor = theme.elevatedSurfaceColor) {
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
             for (action in listOf(ComposerPlusAction.Camera, ComposerPlusAction.Photos, ComposerPlusAction.Files, ComposerPlusAction.Project)) {
                 val enabled = action != ComposerPlusAction.Project || canUseProjects
                 MenuItem(action.title, action.icon, onClick = {
@@ -456,7 +496,7 @@ internal fun ComposerPlusMenu(canUseProjects: Boolean, onSelect: (ComposerPlusAc
                     onSelect(action)
                 }, enabled = enabled)
             }
-            HorizontalDivider(color = theme.hairlineColor)
+            HorizontalDivider()
             for (action in listOf(ComposerPlusAction.Connectors, ComposerPlusAction.Skills, ComposerPlusAction.Model, ComposerPlusAction.More)) {
                 MenuItem(action.title, action.icon, onClick = {
                     isOpen = false
@@ -469,23 +509,27 @@ internal fun ComposerPlusMenu(canUseProjects: Boolean, onSelect: (ComposerPlusAc
 
 @Composable
 private fun MicButton(isRecording: Boolean, isTranscribing: Boolean, onClick: () -> Unit) {
-    val theme = LocalChatTheme.current
-    Box(
-        Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(if (isRecording) theme.recordingColor else theme.hairlineColor)
-            .clickable(enabled = !isTranscribing, role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics {
-                contentDescription = if (isRecording) "Stop dictation" else "Dictate"
-                role = Role.Button
-            },
-        contentAlignment = Alignment.Center,
+    val colors = if (isRecording) {
+        androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error,
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError,
+        )
+    } else {
+        androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors()
+    }
+    androidx.compose.material3.FilledIconButton(
+        onClick = onClick,
+        enabled = !isTranscribing,
+        colors = colors,
+        modifier = Modifier.size(40.dp).clearAndSetSemantics {
+            contentDescription = if (isRecording) "Stop dictation" else "Dictate"
+            role = Role.Button
+        },
     ) {
         if (isTranscribing) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = theme.primaryTextColor, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         } else {
-            Icon(OpenChatIcons.Mic, null, tint = if (isRecording) theme.onAccentColor else theme.primaryTextColor, modifier = Modifier.size(18.dp))
+            Icon(OpenChatIcons.Mic, contentDescription = null, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -524,21 +568,35 @@ internal fun AttachmentChip(attachment: ChatAttachment, onRemove: () -> Unit) {
     }
 }
 
+/** Skills matching the "/query" being typed, in a tonal card above the composer. */
+@Composable
+private fun SlashSuggestionList(skills: List<ChatSkill>, onPick: (ChatSkill) -> Unit) {
+    androidx.compose.material3.Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 2.dp,
+        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp).fillMaxWidth().heightIn(max = 240.dp),
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+            for (skill in skills) {
+                androidx.compose.material3.ListItem(
+                    headlineContent = { Text(skill.slug(), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = androidx.compose.material3.MaterialTheme.colorScheme.primary) },
+                    supportingContent = { Text(skill.summary, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable(role = Role.Button) { onPick(skill) },
+                )
+            }
+        }
+    }
+}
+
 /** `/skill-name ×` chip for a skill added to the message. */
 @Composable
 internal fun SkillChip(skill: ChatSkill, onRemove: () -> Unit) {
-    val theme = LocalChatTheme.current
-    Row(
-        Modifier.clip(CircleShape).background(theme.hairlineColor).padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(skill.slug(), style = theme.captionStyle.copy(color = theme.accentColor, fontWeight = FontWeight.Medium))
-        Icon(
-            OpenChatIcons.Close,
-            null,
-            tint = theme.secondaryTextColor,
-            modifier = Modifier.size(18.dp).clip(CircleShape).button("Remove ${skill.name}", onClick = onRemove).padding(3.dp),
-        )
-    }
+    androidx.compose.material3.InputChip(
+        selected = true,
+        onClick = onRemove,
+        label = { Text(skill.slug()) },
+        trailingIcon = { Icon(OpenChatIcons.Close, contentDescription = "Remove ${skill.name}", modifier = Modifier.size(18.dp)) },
+    )
 }

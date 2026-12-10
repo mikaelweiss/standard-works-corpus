@@ -53,17 +53,17 @@ public data class FindInSessionState(
  * while the composer is idle: no draft, no attachments, no open drawer, not focused, and not finding.
  */
 public object ShellBottomBarRules {
+    /** The navigation bar shows in every chat while the composer is idle, and hides the moment the person starts composing. */
     public fun showsBottomBar(
         hasBottomBar: Boolean,
-        isEmpty: Boolean,
-        isIncognito: Boolean,
         draft: String,
         hasDraftAttachments: Boolean,
         isDrawerOpen: Boolean,
         isComposerFocused: Boolean,
         isFindActive: Boolean,
+        isVoiceModeActive: Boolean = false,
     ): Boolean {
-        if (!hasBottomBar || !(isEmpty || isIncognito)) return false
+        if (!hasBottomBar || isVoiceModeActive) return false
         return draft.isEmpty() && !hasDraftAttachments && !isDrawerOpen && !isComposerFocused && !isFindActive
     }
 }
@@ -142,4 +142,22 @@ public object HighlightRanges {
 public fun ChatSkill.slug(): String {
     val words = name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
     return "/" + if (words.isEmpty()) id else words.joinToString("-")
+}
+
+/** Matches skills by slug, name, or description, for search and "/" suggestions. */
+public object SkillMatcher {
+    public fun matches(query: String, skills: List<ChatSkill>): List<ChatSkill> {
+        val needle = query.trim().trim('/')
+        if (needle.isEmpty()) return skills
+        return skills.filter {
+            it.slug().contains(needle, ignoreCase = true) || it.name.contains(needle, ignoreCase = true) || it.summary.contains(needle, ignoreCase = true)
+        }
+    }
+
+    /** The "/query" being typed at the end of a draft, if any, without the slash. */
+    public fun slashQuery(draft: String): String? {
+        val token = draft.split(" ").last()
+        if (!token.startsWith("/") || token.contains("\n")) return null
+        return token.drop(1)
+    }
 }

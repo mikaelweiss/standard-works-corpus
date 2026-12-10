@@ -1,5 +1,7 @@
 package dev.openchatui.ui.foundation
 
+import androidx.compose.ui.graphics.luminance
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -144,4 +146,18 @@ internal fun jpegBytes(bitmap: Bitmap, quality: Int = 85): ByteArray {
     val output = ByteArrayOutputStream()
     bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
     return output.toByteArray()
+}
+
+/** Matches a full-screen dialog's status and navigation bar icons to [background], since dialogs don't inherit the activity's. */
+@androidx.compose.runtime.Composable
+public fun DialogSystemBars(background: androidx.compose.ui.graphics.Color) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val isLight = background.luminance() > 0.5f
+    androidx.compose.runtime.SideEffect {
+        val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = isLight
+            isAppearanceLightNavigationBars = isLight
+        }
+    }
 }

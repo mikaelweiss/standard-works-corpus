@@ -21,7 +21,6 @@ import dev.openchatui.ui.foundation.DisclosureChevron
 import dev.openchatui.ui.foundation.LocalChatTheme
 import dev.openchatui.ui.foundation.OpenChatIcons
 import dev.openchatui.ui.foundation.SelectionCheckmark
-import dev.openchatui.ui.foundation.SheetDivider
 import dev.openchatui.ui.foundation.SheetPrimaryButton
 import dev.openchatui.ui.foundation.SheetRow
 import dev.openchatui.ui.foundation.SheetScaffold
@@ -64,12 +63,7 @@ public fun SkillsSheet(session: ChatSession, onClose: () -> Unit) {
         return
     }
 
-    val needle = query.trim()
-    val skills = if (needle.isEmpty()) {
-        configuration.skills
-    } else {
-        configuration.skills.filter { it.name.contains(needle, ignoreCase = true) || it.summary.contains(needle, ignoreCase = true) }
-    }
+    val skills = dev.openchatui.ui.conversation.SkillMatcher.matches(query, configuration.skills)
     SheetScaffold("Skills", onClose) {
         SheetSearchField("Search skills", query, { query = it })
         when {
@@ -77,7 +71,6 @@ public fun SkillsSheet(session: ChatSession, onClose: () -> Unit) {
             skills.isEmpty() -> SheetSection { SheetRow(title = "No skills match your search.") }
             else -> SheetSection {
                 skills.forEachIndexed { index, skill ->
-                    if (index > 0) SheetDivider()
                     SheetRow(title = skill.name, icon = OpenChatIcons.Skills, subtitle = skill.summary, onClick = { selectedSkillId = skill.id }) {
                         if (skill.isEnabled) Text("Added", style = theme.captionStyle.copy(color = theme.mutedTextColor)) else DisclosureChevron()
                     }
@@ -119,7 +112,6 @@ public fun ProjectPickerSheet(workspace: ChatWorkspace, currentProjectId: UUID?,
         if (projects.isNotEmpty()) {
             SheetSection(title = "Projects") {
                 projects.forEachIndexed { index, project ->
-                    if (index > 0) SheetDivider()
                     SheetRow(title = project.name, icon = OpenChatIcons.Folder, onClick = {
                         onSelect(project.id)
                         onClose()

@@ -1,11 +1,14 @@
 package dev.openchatui.artifacts
 
 import dev.openchatui.models.ArtifactItem
+import dev.openchatui.models.ArtifactKind
 import dev.openchatui.models.ArtifactPayload
 import dev.openchatui.models.ArtifactStorage
 import dev.openchatui.models.FilePayload
+import dev.openchatui.models.InteractiveWidgetPayload
 import dev.openchatui.models.OpenChatLog
 import dev.openchatui.models.decodePayload
+import dev.openchatui.ui.sheets.ArtifactExport
 import java.io.File
 import java.io.IOException
 import java.net.URLConnection
@@ -82,12 +85,21 @@ public data class ArtifactDocument(
             ArtifactPayload.ContentType.Code -> "text/plain"
         }
 
-        public fun fileExtension(contentType: ArtifactPayload.ContentType): String = when (contentType) {
+        public fun fileExtension(contentType: ArtifactPayload.ContentType, language: String? = null): String = when (contentType) {
             ArtifactPayload.ContentType.Html -> "html"
             ArtifactPayload.ContentType.Svg -> "svg"
             ArtifactPayload.ContentType.Markdown -> "md"
-            ArtifactPayload.ContentType.Code -> "txt"
+            ArtifactPayload.ContentType.Code -> language?.lowercase()?.let { codeExtensions[it] } ?: "txt"
         }
+
+        /** File extensions for common code languages, by their usual Markdown label. */
+        internal val codeExtensions: Map<String, String> = mapOf(
+            "swift" to "swift", "python" to "py", "py" to "py", "javascript" to "js", "js" to "js", "typescript" to "ts",
+            "ts" to "ts", "tsx" to "tsx", "jsx" to "jsx", "kotlin" to "kt", "java" to "java", "go" to "go", "rust" to "rs",
+            "ruby" to "rb", "c" to "c", "cpp" to "cpp", "c++" to "cpp", "csharp" to "cs", "c#" to "cs", "php" to "php",
+            "html" to "html", "css" to "css", "json" to "json", "yaml" to "yaml", "yml" to "yml", "sql" to "sql",
+            "shell" to "sh", "bash" to "sh", "sh" to "sh", "zsh" to "sh", "markdown" to "md", "xml" to "xml",
+        )
     }
 }
 
@@ -203,4 +215,69 @@ public object TemporaryArtifactFile {
             null
         }
     }
+}
+
+/** One way to save an artifact: a file in a given format. */
+public data class ArtifactExportFormat(
+    val title: String,
+    val subtitle: String,
+    val filename: String,
+    val mimeType: String,
+    val bytes: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ArtifactExportFormat && title == other.title && filename == other.filename && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = 31 * filename.hashCode() + bytes.contentHashCode()
+
+    public companion object {
+        /** The formats [artifact] can be saved as, its own format first. */
+        public fun formats(artifact: ArtifactItem, title: String, plainText: (String) -> String): List<ArtifactExportFormat> {
+            val base = ArtifactExport.sanitizedFilename(title.ifBlank { artifact.title })
+            return when (artifact.kind) {
+                ArtifactKind.Artifact -> {
+                    val document = ArtifactDocument.from(artifact) ?: return emptyList()
+                    val bytes = document.content.toByteArray(Charsets.UTF_8)
+                    when (document.contentType) {
+                        ArtifactPayload.ContentType.Html -> listOf(ArtifactExportFormat("HTML", "Standalone web page", "$base.html", "text/html", bytes))
+                        ArtifactPayload.ContentType.Svg -> listOf(ArtifactExportFormat("SVG", "Scalable image", "$base.svg", "image/svg+xml", bytes))
+                        ArtifactPayload.ContentType.Markdown -> listOf(
+                            ArtifactExportFormat("Markdown", "Plain-text .md file", "$base.md", "text/markdown", bytes),
+                            ArtifactExportFormat("Plain text", "Text without formatting", "$base.txt", "text/plain", plainText(document.content).toByteArray(Charsets.UTF_8)),
+                        )
+                        ArtifactPayload.ContentType.Code -> {
+                            val extension = ArtifactDocument.fileExtension(ArtifactPayload.ContentType.Code, document.language)
+                            listOf(
+                                ArtifactExportFormat("Source file", ".$extension file", "$base.$extension", FileTypes.mimeType("$base.$extension"), bytes),
+                                ArtifactExportFormat("Plain text", ".txt file", "$base.txt", "text/plain", bytes),
+                            )
+                        }
+                    }
+                }
+                ArtifactKind.File -> {
+                    val file = FileDocument(artifact)
+                    val data = file.data ?: return emptyList()
+                    listOf(ArtifactExportFormat(file.filename, "Original file", file.filename, file.mimeType, data))
+                }
+                ArtifactKind.InlineWidget -> {
+                    val html = widgetPayload(artifact)?.html ?: return emptyList()
+                    listOf(ArtifactExportFormat("HTML", "Standalone web page", "$base.html", "text/html", html.toByteArray(Charsets.UTF_8)))
+                }
+            }
+        }
+    }
+}
+
+/** An inline widget's HTML, from its payload or from inline HTML storage. */
+internal fun widgetPayload(artifact: ArtifactItem): InteractiveWidgetPayload? {
+    try {
+        return artifact.decodePayload<InteractiveWidgetPayload>()
+    } catch (_: SerializationException) {
+    } catch (_: IllegalArgumentException) {
+    }
+    val storage = artifact.storage
+    if (storage is ArtifactStorage.Inline && artifact.mimeType.lowercase().startsWith("text/html")) {
+        return InteractiveWidgetPayload(title = artifact.title, html = storage.text)
+    }
+    return null
 }

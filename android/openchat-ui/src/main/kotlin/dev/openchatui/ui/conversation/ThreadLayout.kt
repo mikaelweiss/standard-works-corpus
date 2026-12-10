@@ -203,6 +203,13 @@ public object ToolStepFormatter {
         return sentence.take(1).uppercase() + sentence.drop(1)
     }
 
+    /** The capability's name for the tool, else the humanized tool name. */
+    public fun toolTitle(call: ToolCallItem): String {
+        val title = call.displayTitle?.trim()
+        if (!title.isNullOrEmpty()) return title
+        return humanize(call.name)
+    }
+
     public fun title(call: ToolCallItem): String {
         val summary = call.approvalSummary?.trim()
         if (!summary.isNullOrEmpty()) return summary
@@ -226,7 +233,7 @@ public object ToolStepFormatter {
 
     /** "Create reminder" for one step, "3 steps" for several. */
     public fun groupTitle(steps: List<ToolStep>): String {
-        if (steps.size == 1 || steps.isEmpty()) return steps.firstOrNull()?.let { humanize(it.call.name) } ?: "Steps"
+        if (steps.size == 1 || steps.isEmpty()) return steps.firstOrNull()?.let { toolTitle(it.call) } ?: "Steps"
         return "${steps.size} steps"
     }
 

@@ -16,6 +16,7 @@ import dev.openchatui.ui.conversation.HighlightRanges
 import dev.openchatui.ui.conversation.MarkdownPlainText
 import dev.openchatui.ui.conversation.SessionTranscript
 import dev.openchatui.ui.conversation.ShellBottomBarRules
+import dev.openchatui.ui.conversation.SkillMatcher
 import dev.openchatui.ui.conversation.collapsedTitle
 import dev.openchatui.ui.conversation.reasoningSteps
 import dev.openchatui.ui.conversation.slug
@@ -72,28 +73,37 @@ class ConversationLogicTest {
         }
     }
 
+    @Test
+    fun slashQueriesComeFromTheLastWordOfTheDraft() {
+        assertEquals("dee", SkillMatcher.slashQuery("Help me /dee"))
+        assertEquals("", SkillMatcher.slashQuery("/"))
+        assertNull(SkillMatcher.slashQuery("and/or"))
+        assertNull(SkillMatcher.slashQuery("/deep research"))
+    }
+
+    @Test
+    fun skillsMatchBySlugNameOrSummary() {
+        val research = ChatSkill("1", "Deep Research", "Searches many sources", "")
+        val memo = ChatSkill("2", "Write a memo", "Short internal notes", "")
+        assertEquals(listOf(research), SkillMatcher.matches("deep-r", listOf(research, memo)))
+        assertEquals(listOf(memo), SkillMatcher.matches("/notes", listOf(research, memo)))
+        assertEquals(listOf(research, memo), SkillMatcher.matches(" ", listOf(research, memo)))
+    }
+
     @Nested
     inner class ShellBottomBar {
         private fun shows(
             hasBottomBar: Boolean = true,
-            isEmpty: Boolean = true,
-            isIncognito: Boolean = false,
             draft: String = "",
             hasDraftAttachments: Boolean = false,
             isDrawerOpen: Boolean = false,
             isComposerFocused: Boolean = false,
             isFindActive: Boolean = false,
-        ) = ShellBottomBarRules.showsBottomBar(hasBottomBar, isEmpty, isIncognito, draft, hasDraftAttachments, isDrawerOpen, isComposerFocused, isFindActive)
+        ) = ShellBottomBarRules.showsBottomBar(hasBottomBar, draft, hasDraftAttachments, isDrawerOpen, isComposerFocused, isFindActive)
 
         @Test
-        fun showsOnAnIdleEmptyChat() {
+        fun showsInAnyIdleChat() {
             assertTrue(shows())
-        }
-
-        @Test
-        fun incognitoKeepsTheBarAfterTheFirstTurn() {
-            assertFalse(shows(isEmpty = false))
-            assertTrue(shows(isEmpty = false, isIncognito = true))
         }
 
         @Test
@@ -105,7 +115,7 @@ class ConversationLogicTest {
             assertFalse(shows(isDrawerOpen = true))
             assertFalse(shows(isComposerFocused = true))
             assertFalse(shows(isFindActive = true))
-            assertFalse(shows(isIncognito = true, isComposerFocused = true))
+            assertFalse(ShellBottomBarRules.showsBottomBar(true, "", false, false, false, false, isVoiceModeActive = true))
         }
 
         @Test
